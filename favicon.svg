@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- 
+  WuMusic Logo - Modern Neon Redesign
+  基于原始 viewBox 0 0 1024 1024 重构
+-->
+<svg xmlns="http://www.w3.org/2000/svg" 
+     version="1.1" 
+     width="1024px" 
+     height="1024px" 
+     viewBox="0 0 1024 1024" 
+     preserveAspectRatio="xMidYMid meet">
+
+  <defs>
+    <!-- ==============================
+         1. 渐变定义 (Gradients)
+         ============================== -->
+    
+    <!-- 背景径向渐变：深色基底 -->
+    <radialGradient id="bg-grad" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#16182e"/>
+      <stop offset="55%" stop-color="#0b0c16"/>
+      <stop offset="100%" stop-color="#040508"/>
+    </radialGradient>
+
+    <!-- 核心 'W' 霓虹渐变：蓝 -> 紫 -> 红 -->
+    <linearGradient id="w-neon-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00F2FE"/>   <!-- 电光蓝 -->
+      <stop offset="50%" stop-color="#9B51E0"/>  <!-- 魅紫 -->
+      <stop offset="100%" stop-color="#FF0844"/> <!-- 霓虹红 -->
+    </linearGradient>
+
+    <!-- 文字渐变 -->
+    <linearGradient id="text-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="50%" stop-color="#D1F8FF"/>
+      <stop offset="100%" stop-color="#00F2FE"/>
+    </linearGradient>
+
+    <!-- 左右频谱渐变 -->
+    <linearGradient id="eq-left-grad" x1="0%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#00C6FF"/>
+      <stop offset="100%" stop-color="#0072FF"/>
+    </linearGradient>
+    <linearGradient id="eq-right-grad" x1="0%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#F7106C"/>
+      <stop offset="100%" stop-color="#FF6B6B"/>
+    </linearGradient>
+
+    <!-- ==============================
+         2. 滤镜定义 (Filters)用于发光
+         ============================== -->
+    
+    <!-- 强霓虹发光 (用于外层高光) -->
+    <filter id="strong-glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="18" result="blur1" />
+      <feGaussianBlur stdDeviation="8" result="blur2" />
+      <feMerge>
+        <feMergeNode in="blur1" />
+        <feMergeNode in="blur2" />
+        <feMergeNode in="SourceGraphic" /> <!-- 叠加原图在最上层 -->
+      </feMerge>
+    </filter>
+
+    <!-- 柔和发光 (用于频谱和装饰) -->
+    <filter id="soft-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="6" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- ==============================
+       3. 图形绘制
+       ============================== -->
+
+  <!-- A. 背景层 -->
+  <rect width="1024" height="1024" fill="url(#bg-grad)"/>
+
+  <!-- B. 装饰性氛围圆环 (黑胶/声波意象) -->
+  <g opacity="0.8">
+    <circle cx="512" cy="400" r="300" fill="none" stroke="#ffffff" stroke-opacity="0.04" stroke-width="2"/>
+    <circle cx="512" cy="400" r="250" fill="none" stroke="#00F2FE" stroke-opacity="0.12" stroke-width="1.5" stroke-dasharray="6 10"/>
+    <circle cx="512" cy="400" r="200" fill="none" stroke="#9B51E0" stroke-opacity="0.18" stroke-width="2"/>
+    <!-- 中心核心微光 -->
+    <circle cx="512" cy="400" r="130" fill="#00F2FE" fill-opacity="0.06" filter="url(#strong-glow)"/>
+  </g>
+
+  <!-- C. 动态频谱 (Equalizer Spectrum) -->
+  <g filter="url(#soft-glow)" opacity="0.95">
+    <!-- 左侧频谱 (蓝) -->
+    <rect x="230" y="380" width="10" height="40" rx="5" fill="url(#eq-left-grad)"/>
+    <rect x="255" y="340" width="10" height="120" rx="5" fill="url(#eq-left-grad)"/>
+    <rect x="280" y="300" width="10" height="200" rx="5" fill="url(#eq-left-grad)"/>
+    <rect x="305" y="350" width="10" height="100" rx="5" fill="url(#eq-left-grad)"/>
+
+    <!-- 右侧频谱 (红) -->
+    <rect x="709" y="350" width="10" height="100" rx="5" fill="url(#eq-right-grad)"/>
+    <rect x="734" y="300" width="10" height="200" rx="5" fill="url(#eq-right-grad)"/>
+    <rect x="759" y="340" width="10" height="120" rx="5" fill="url(#eq-right-grad)"/>
+    <rect x="784" y="380" width="10" height="40" rx="5" fill="url(#eq-right-grad)"/>
+  </g>
+
+  <!-- D. 耳机/声波弧线 (Headphones Arc) -->
+  <path d="M 320 360 A 192 192 0 0 1 704 360" fill="none" stroke="url(#w-neon-grad)" stroke-width="5" stroke-dasharray="10 12" stroke-linecap="round" opacity="0.6" filter="url(#soft-glow)"/>
+
+  <!-- E. 核心 'W' 霓虹标志 (此处使用简化和修正后的几何路径) -->
+  <!-- W 的发光层 (较粗，应用强滤镜) -->
+  <path d="M 330 280 
+           C 345 280, 390 440, 415 500 
+           C 423 515, 437 515, 445 500 
+           L 495 390 
+           C 502 375, 518 375, 525 390 
+           L 575 500 
+           C 583 515, 597 515, 605 500 
+           C 630 440, 675 280, 690 280" 
+        fill="none" 
+        stroke="url(#w-neon-grad)" 
+        stroke-width="28" 
+        stroke-linecap="round" 
+        stroke-linejoin="round" 
+        filter="url(#strong-glow)"/>
+
+  <!-- W 的核心线 (较细，纯白/浅色，位于发光层之上) -->
+  <path d="M 330 280 
+           C 345 280, 390 440, 415 500 
+           C 423 515, 437 515, 445 500 
+           L 495 390 
+           C 502 375, 518 375, 525 390 
+           L 575 500 
+           C 583 515, 597 515, 605 500 
+           C 630 440, 675 280, 690 280" 
+        fill="none" 
+        stroke="#FFFFFF" 
+        stroke-width="6" 
+        stroke-linecap="round" 
+        stroke-linejoin="round"
+        opacity="0.95"/>
+
+  <!-- F. 霓虹节拍点 (Glowing Beat Nodes) -->
+  <g filter="url(#strong-glow)">
+    <!-- 左端点 (蓝) -->
+    <circle cx="330" cy="280" r="14" fill="#00F2FE"/>
+    <circle cx="330" cy="280" r="6" fill="#FFFFFF"/>
+
+    <!-- 中间转折点 (紫) -->
+    <circle cx="510" cy="375" r="14" fill="#9B51E0"/>
+    <circle cx="510" cy="375" r="6" fill="#FFFFFF"/>
+
+    <!-- 右端点 (红) -->
+    <circle cx="690" cy="280" r="14" fill="#FF0844"/>
+    <circle cx="690" cy="280" r="6" fill="#FFFFFF"/>
+  </g>
+
+  <!-- ==============================
+       4. 品牌文字 (Typography)
+       ============================== -->
+  <g text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-variant-ligatures="none">
+    
+    <!-- 主标题 "WuMusic" 的发光底层 -->
+    <text x="512" y="730" font-weight="900" font-size="96" fill="#00F2FE" opacity="0.4" filter="url(#strong-glow)" letter-spacing="3">WuMusic</text>
+    
+    <!-- 主标题 "WuMusic" 渐变顶层 -->
+    <text x="512" y="730" font-weight="900" font-size="96" fill="url(#text-grad)" letter-spacing="3">WuMusic</text>
+
+    <!-- 副标题 "AUDIO & SOUND STUDIO" -->
+    <text x="512" y="790" font-weight="600" font-size="22" fill="#9DA2C0" letter-spacing="16">AUDIO &amp; SOUND STUDIO</text>
+  </g>
+
+  <!-- G. 底部装饰性 UI 滑塊 (Slider Accent) -->
+  <g transform="translate(392, 840)" filter="url(#soft-glow)">
+    <rect x="0" y="0" width="240" height="4" rx="2" fill="#ffffff" opacity="0.2"/>
+    <rect x="90" y="-2" width="60" height="8" rx="4" fill="url(#text-grad)"/>
+    <circle cx="120" cy="2" r="8" fill="#00F2FE"/>
+  </g>
+
+</svg>
