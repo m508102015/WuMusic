@@ -107,27 +107,27 @@
     </div>
     <div class="container" id="mainContainer">
         <div class="mobile-toolbar" id="mobileToolbar" role="toolbar">
-            <button class="mobile-toolbar__button" id="mobileExploreButton" type="button" aria-label="探索雷达">
+            <button class="mobile-toolbar__button" id="mobileExploreButton" type="button" aria-label="探索雷達">
                 <i class="fas fa-satellite-dish" aria-hidden="true"></i>
             </button>
             <div class="mobile-toolbar__title" id="mobileToolbarTitle">Solara</div>
             <div class="mobile-toolbar__actions">
-                <button class="mobile-toolbar__button" id="mobileSearchToggle" type="button" aria-label="打开搜索">
+                <button class="mobile-toolbar__button" id="mobileSearchToggle" type="button" aria-label="打開搜尋">
                     <i class="fas fa-search" aria-hidden="true"></i>
                 </button>
             </div>
         </div>
         <div class="header">
             <h1>Solara</h1>
-            <div class="warning">Made by Wet Dream Boy，免费API来自GD音乐台(music.gdstudio.xyz)，仅供学习交流使用，请支持正版音乐奥！</div>
+            <div class="warning">JohnWu私人使用！</div>
             <div class="header-left-controls">
-                <button id="themeToggleButton" class="theme-toggle-button" type="button" aria-label="切换深浅色模式">
+                <button id="themeToggleButton" class="theme-toggle-button" type="button" aria-label="切換深色模式">
                     <i class="fas fa-sun theme-icon theme-icon--sun" aria-hidden="true"></i>
                     <i class="fas fa-moon theme-icon theme-icon--moon" aria-hidden="true"></i>
                 </button>
             </div>
             <div class="theme-switch-wrapper">
-                <button id="openSettingsBtn" class="theme-toggle-button" type="button" aria-label="设置" title="设置（或双击Logo）">
+                <button id="openSettingsBtn" class="theme-toggle-button" type="button" aria-label="設置" title="設置（或雙擊Logo）">
                     <i class="fas fa-cog" aria-hidden="true"></i>
                 </button>
             </div>
@@ -135,8 +135,8 @@
 
         <div class="search-area" id="searchArea">
             <div class="search-header">
-                <h2 class="search-title">探索音乐</h2>
-                <button type="button" class="mobile-close-btn" id="mobileSearchClose" aria-label="关闭搜索">
+                <h2 class="search-title">搜尋音樂</h2>
+                <button type="button" class="mobile-close-btn" id="mobileSearchClose" aria-label="關閉搜尋">
                     <i class="fas fa-times" aria-hidden="true"></i>
                 </button>
             </div>
@@ -144,7 +144,7 @@
                 <div class="search-bar-unified">
                     <div class="search-input-wrapper">
                         <i class="fas fa-search search-icon"></i>
-                        <input type="text" id="searchInput" class="search-input" placeholder="搜索歌曲、歌手或专辑...">
+                        <input type="text" id="searchInput" class="search-input" placeholder="搜尋歌手或歌曲或專輯...">
                     </div>
                     <div class="source-select-wrapper" id="sourceSelectWrapper">
                         <button id="sourceSelectButton" class="source-select-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
@@ -156,19 +156,19 @@
                 </div>
                 <button id="searchBtn" class="search-btn">
                     <i class="fas fa-search"></i>
-                    <span>搜索</span>
+                    <span>搜尋</span>
                 </button>
                 <div class="search-results-toolbar">
                     <div class="import-dropdown">
                         <button class="import-selected-btn" id="importSelectedBtn" disabled>
                             <i class="fas fa-file-import"></i>
-                            <span>导入已选</span>
+                            <span>導入已選</span>
                             <span id="importSelectedCount" class="import-selected-count"></span>
                             <i class="fas fa-chevron-down import-dropdown-caret"></i>
                         </button>
                         <div class="import-dropdown-menu" id="importSelectedMenu" hidden>
-                            <button class="import-dropdown-item" id="importToPlaylist" data-action="playlist">导入到播放列表</button>
-                            <button class="import-dropdown-item" id="importToFavorites" data-action="favorites">导入到收藏列表</button>
+                            <button class="import-dropdown-item" id="importToPlaylist" data-action="playlist">導入到播放列表</button>
+                            <button class="import-dropdown-item" id="importToFavorites" data-action="favorites">導入到收藏列表</button>
                         </div>
                     </div>
                 </div>
@@ -192,7 +192,7 @@
                 <div class="mobile-inline-lyrics" id="mobileInlineLyrics" aria-hidden="true">
                     <div class="mobile-inline-lyrics__hint">
                         <i class="fas fa-arrow-left"></i>
-                        轻触返回封面
+                        輕觸返回封面
                     </div>
                     <div class="mobile-inline-lyrics__scroll" id="mobileInlineLyricsScroll">
                         <div class="mobile-inline-lyrics__content" id="mobileInlineLyricsContent"></div>
@@ -200,20 +200,20 @@
                 </div>
                 <div class="current-song-info">
                     <div class="current-song-title-row">
-                        <span class="current-song-title" id="currentSongTitle">选择一首歌曲开始播放</span>
+                        <span class="current-song-title" id="currentSongTitle">選擇一首歌曲開始撥放</span>
                         <button
                             class="favorite-toggle current-favorite-btn"
                             id="currentFavoriteToggle"
                             type="button"
-                            aria-label="收藏当前歌曲"
-                            title="收藏当前歌曲"
+                            aria-label="收藏當前歌曲"
+                            title="收藏當前歌曲"
                         >
                             <i class="far fa-heart" aria-hidden="true"></i>
                         </button>
                     </div>
-                    <div class="current-song-artist" id="currentSongArtist">未知艺术家</div>
+                    <div class="current-song-artist" id="currentSongArtist">未知藝術家</div>
                     <button class="mobile-quality-chip" id="mobileQualityToggle" type="button" aria-haspopup="menu" aria-expanded="false">
-                        <span id="mobileQualityLabel">极高音质</span>
+                        <span id="mobileQualityLabel">極高音質</span>
                         <i class="fas fa-chevron-down" aria-hidden="true"></i>
                     </button>
                 </div>
@@ -250,8 +250,8 @@
                                 id="mobileImportPlaylistBtn"
                                 class="mobile-panel-action-btn"
                                 type="button"
-                                aria-label="导入播放列表"
-                                title="导入播放列表"
+                                aria-label="導入播放列表"
+                                title="導入播放列表"
                             >
                                 <i class="fas fa-file-import" aria-hidden="true"></i>
                             </button>
@@ -259,8 +259,8 @@
                                 id="mobileExportPlaylistBtn"
                                 class="mobile-panel-action-btn"
                                 type="button"
-                                aria-label="导出播放列表"
-                                title="导出播放列表"
+                                aria-label="導出播放列表"
+                                title="導出播放列表"
                                 aria-disabled="true"
                                 disabled
                             >
@@ -293,8 +293,8 @@
                                 id="mobileImportFavoritesBtn"
                                 class="mobile-panel-action-btn"
                                 type="button"
-                                aria-label="导入收藏列表"
-                                title="导入收藏列表"
+                                aria-label="導出收藏列表"
+                                title="導出收藏列表"
                             >
                                 <i class="fas fa-file-import" aria-hidden="true"></i>
                             </button>
@@ -302,8 +302,8 @@
                                 id="mobileExportFavoritesBtn"
                                 class="mobile-panel-action-btn"
                                 type="button"
-                                aria-label="导出收藏列表"
-                                title="导出收藏列表"
+                                aria-label="導出收藏列表"
+                                title="導出收藏列表"
                                 aria-disabled="true"
                                 disabled
                             >
@@ -357,8 +357,8 @@
                                 class="playlist-action-btn playlist-action-btn--import"
                                 id="importPlaylistBtn"
                                 type="button"
-                                title="导入播放列表"
-                                aria-label="导入播放列表"
+                                title="導入播放列表"
+                                aria-label="導入播放列表"
                             >
                                 <i class="fas fa-file-import" aria-hidden="true"></i>
                             </button>
@@ -366,8 +366,8 @@
                                 class="playlist-action-btn playlist-action-btn--export"
                                 id="exportPlaylistBtn"
                                 type="button"
-                                title="导出播放列表"
-                                aria-label="导出播放列表"
+                                title="導出播放列表"
+                                aria-label="導出播放列表"
                             >
                                 <i class="fas fa-file-export" aria-hidden="true"></i>
                             </button>
@@ -428,8 +428,8 @@
                                 class="playlist-action-btn"
                                 id="importFavoritesBtn"
                                 type="button"
-                                title="导入收藏列表"
-                                aria-label="导入收藏列表"
+                                title="導出收藏列表"
+                                aria-label="導出收藏列表"
                             >
                                 <i class="fas fa-file-import" aria-hidden="true"></i>
                             </button>
@@ -437,8 +437,8 @@
                                 class="playlist-action-btn"
                                 id="exportFavoritesBtn"
                                 type="button"
-                                title="导出收藏列表"
-                                aria-label="导出收藏列表"
+                                title="導出收藏列表"
+                                aria-label="導出收藏列表"
                             >
                                 <i class="fas fa-file-export" aria-hidden="true"></i>
                             </button>
@@ -473,8 +473,8 @@
                 <button class="transport-button transport-button--prev" onclick="playPrevious()" type="button" title="上一曲"><i class="fas fa-backward-step"></i></button>
                 <button class="transport-button transport-button--play" id="playPauseBtn" type="button" title="播放 / 暂停"><i class="fas fa-play"></i></button>
                 <button class="transport-button transport-button--next" onclick="playNext()" type="button" title="下一曲"><i class="fas fa-forward-step"></i></button>
-                <button class="transport-button transport-button--queue" id="mobileQueueToggle" type="button" title="打开播放列表" aria-label="打开播放列表"><i class="fas fa-bars"></i></button>
-                <button class="transport-button transport-button--shuffle" id="shuffleToggleBtn" type="button" title="随机播放" aria-label="切换随机播放"><i class="fas fa-shuffle shuffle-icon shuffle-icon--off"></i></button>
+                <button class="transport-button transport-button--queue" id="mobileQueueToggle" type="button" title="打開播放列表" aria-label="打開播放列表"><i class="fas fa-bars"></i></button>
+                <button class="transport-button transport-button--shuffle" id="shuffleToggleBtn" type="button" title="隨機播放" aria-label="切換隨機播放"><i class="fas fa-shuffle shuffle-icon shuffle-icon--off"></i></button>
             </div>
             <div class="progress-container">
                 <span id="currentTimeDisplay">00:00</span>
@@ -485,7 +485,7 @@
                 <div class="audio-tools">
                     <div class="player-quality">
                         <button id="qualityToggle" class="player-quality-btn" type="button">
-                            <span id="qualityLabel">极高音质</span>
+                            <span id="qualityLabel">極高音質</span>
                         </button>
                         <div id="playerQualityMenu" class="player-quality-menu"></div>
                     </div>
@@ -494,8 +494,8 @@
                         <input type="range" id="volumeSlider" min="0" max="1" step="0.01" value="0.8">
                     </div>
                 </div>
-                <button id="loadOnlineBtn" title="聚合所有雷达，探索新音乐">
-                    <span class="btn-text"><i class="fas fa-satellite-dish"></i> 探索雷达</span>
+                <button id="loadOnlineBtn" title="聚合所有雷達，探索新音樂">
+                    <span class="btn-text"><i class="fas fa-satellite-dish"></i> 探索雷達</span>
                     <span class="loader" style="display: none;"></span>
                 </button>
             </div>
@@ -510,22 +510,22 @@
 <div id="settingsModal" class="modal-overlay" aria-hidden="true">
     <div class="modal-content settings-content">
         <div class="modal-header">
-            <h2>设置</h2>
-            <button id="closeSettingsBtn" class="close-modal-btn" aria-label="关闭设置">
+            <h2>設置</h2>
+            <button id="closeSettingsBtn" class="close-modal-btn" aria-label="關閉設置">
                 <i class="fas fa-times"></i>
             </button>
         </div>
         <div class="modal-body">
             <section class="settings-section">
-                <h3>探索雷达风格</h3>
-                <p class="settings-hint">选择您喜欢的音乐风格，探索雷达将从中为您推荐歌曲。</p>
+                <h3>探索雷達風格</h3>
+                <p class="settings-hint">選擇你喜歡的風格。</p>
                 <div id="radarGenreList" class="genre-grid">
                     <!-- 风格复选框将通过 JS 动态生成 -->
                 </div>
             </section>
         </div>
         <div class="modal-footer">
-            <button id="saveSettingsBtn" class="save-settings-btn">保存设置</button>
+            <button id="saveSettingsBtn" class="save-settings-btn">保存設置</button>
         </div>
     </div>
 </div>
