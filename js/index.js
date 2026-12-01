@@ -25,6 +25,12 @@ const dom = {
     sourceMenu: document.getElementById("sourceMenu"),
     searchResults: document.getElementById("searchResults"),
     searchResultsList: document.getElementById("searchResultsList"),
+    personalizedRecsSection: document.getElementById("personalizedRecsSection"),
+    personalizedRecsSubtitle: document.getElementById("personalizedRecsSubtitle"),
+    tasteChipsRow: document.getElementById("tasteChipsRow"),
+    recommendedSongsList: document.getElementById("recommendedSongsList"),
+    refreshRecsBtn: document.getElementById("refreshRecsBtn"),
+    addAllRecsBtn: document.getElementById("addAllRecsBtn"),
     notification: document.getElementById("notification"),
     albumCover: document.getElementById("albumCover"),
     ytFallbackOverlay: document.getElementById("ytFallbackOverlay"),
@@ -387,6 +393,7 @@ const STORAGE_KEYS_TO_SYNC = new Set([
     "searchSource",
     "lastSearchState.v1",
     "radarSettings",
+    "userSearchHistory",
 ]);
 
 function createPersistentStorageClient() {
@@ -661,12 +668,27 @@ function buildAudioProxyUrl(url) {
 }
 
 const SOURCE_OPTIONS = [
+    { value: "all", label: "全部來源" },
     { value: "youtube", label: "YouTube" },
     { value: "netease", label: "网易云音乐" },
     { value: "kuwo", label: "酷我音乐" },
     { value: "joox", label: "JOOX音乐" },
     { value: "bilibili", label: "哔哩哔哩" }
 ];
+
+const AGGREGATE_SEARCH_SOURCES = ["youtube", "netease", "joox", "bilibili", "kuwo"];
+
+function getSourceBadgeMeta(source) {
+    const key = String(source || "").toLowerCase();
+    switch (key) {
+        case "youtube": return { key: "youtube", label: "YouTube" };
+        case "netease": return { key: "netease", label: "網易雲" };
+        case "kuwo": return { key: "kuwo", label: "酷我" };
+        case "joox": return { key: "joox", label: "JOOX" };
+        case "bilibili": return { key: "bilibili", label: "B站" };
+        default: return { key: "other", label: source || "音樂" };
+    }
+}
 
 const YOUTUBE_API_ENDPOINT = "/api/youtube";
 const YOUTUBE_API_KEY_STORAGE = "youtubeApiKey";
@@ -809,6 +831,12 @@ const savedVolume = (() => {
 })();
 
 const savedSearchSource = (() => {
+    const migrated = safeGetLocalStorage("searchSourceMigratedToAll.v1");
+    if (!migrated) {
+        safeSetLocalStorage("searchSourceMigratedToAll.v1", "1", { skipRemote: true });
+        safeSetLocalStorage("searchSource", "all", { skipRemote: true });
+        return "all";
+    }
     const stored = safeGetLocalStorage("searchSource");
     return normalizeSource(stored);
 })();
@@ -886,7 +914,55 @@ const API = {
         }
     },
 
-    search: async (keyword, source = "youtube", count = 20, page = 1) => {
+    search: async (keyword, source = "all", count = 20, page = 1) => {
+        if (source === "all") {
+            const perSourceCount = Math.max(8, Math.ceil(count / 2));
+            const withTimeout = (promise, ms = 6000) =>
+                Promise.race([
+                    promise,
+                    new Promise((_, reject) => window.setTimeout(() => reject(new Error("timeout")), ms)),
+                ]);
+
+            const sourcesToQuery = page > 1
+                ? AGGREGATE_SEARCH_SOURCES.filter((src) => src !== "youtube" || Boolean(state.youtubeNextPageToken))
+                : AGGREGATE_SEARCH_SOURCES;
+
+            const settled = await Promise.allSettled(
+                sourcesToQuery.map((src) =>
+                    withTimeout(API.search(keyword, src, perSourceCount, page), src === "youtube" ? 7500 : 5000)
+                )
+            );
+
+            const buckets = [];
+            for (const res of settled) {
+                if (res.status === "fulfilled" && Array.isArray(res.value) && res.value.length > 0) {
+                    buckets.push(res.value);
+                }
+            }
+
+            if (buckets.length === 0) {
+                return [];
+            }
+
+            // 交錯合併（Round-robin），讓各來源最精準的曲目一起排在最前面
+            const merged = [];
+            const seen = new Set();
+            const maxLen = Math.max(...buckets.map((b) => b.length));
+            for (let i = 0; i < maxLen; i += 1) {
+                for (const bucket of buckets) {
+                    const song = bucket[i];
+                    if (!song) continue;
+                    const key = `${String(song.source || "").toLowerCase()}:${String(song.id || "")}`;
+                    if (seen.has(key)) continue;
+                    seen.add(key);
+                    merged.push(song);
+                }
+            }
+
+            debugLog(`聚合搜尋完成: 關鍵字「${keyword}」，成功來源 ${buckets.length} 個，合併共 ${merged.length} 首`);
+            return merged;
+        }
+
         if (source === "youtube") {
             const params = new URLSearchParams({
                 action: "search",
@@ -1065,7 +1141,7 @@ const state = {
     currentPlaylist: savedCurrentPlaylist, // 'online', 'search', or 'playlist'
     searchPage: savedLastSearchState?.page || 1,
     searchKeyword: savedLastSearchState?.keyword || "", // 确保这里有初始值
-    searchSource: savedLastSearchState ? savedLastSearchState.source : savedSearchSource,
+    searchSource: savedSearchSource,
     youtubeNextPageToken: null,
     lastYouTubeSearchType: "search",
     hasMoreResults: typeof savedLastSearchState?.hasMore === "boolean" ? savedLastSearchState.hasMore : true,
@@ -1105,6 +1181,14 @@ const state = {
     isMobileInlineLyricsOpen: false,
     selectedSearchResults: new Set(),
     currentUser: null,
+    userSearchHistory: (() => {
+        const stored = safeGetLocalStorage("userSearchHistory");
+        const parsed = parseJSON(stored, []);
+        return Array.isArray(parsed) ? parsed : [];
+    })(),
+    recommendedSongs: [],
+    isLoadingRecs: false,
+    recsInitialized: false,
 };
 
 const ACTIVE_PROFILE_STORAGE_KEY = "wumusicActiveProfileId";
@@ -1123,8 +1207,12 @@ function clearUserSyncedLocalCache() {
     state.currentPlaybackTime = 0;
     state.favoritePlaybackTime = 0;
     state.searchResults = [];
+    state.userSearchHistory = [];
+    state.recommendedSongs = [];
+    state.recsInitialized = false;
     if (typeof renderPlaylist === "function") renderPlaylist();
     if (typeof renderFavorites === "function") renderFavorites();
+    if (typeof renderTasteChips === "function") renderTasteChips();
 }
 
 function sendMusicHeartbeat(event = "visit", song = null) {
@@ -1328,6 +1416,17 @@ function applyPersistentSnapshotFromRemote(data) {
             safeSetLocalStorage("radarSettings", data.radarSettings, { skipRemote: true });
             if (typeof applySettingsToUI === "function") {
                 applySettingsToUI();
+            }
+        }
+    }
+
+    if (typeof data.userSearchHistory === "string") {
+        const history = parseJSON(data.userSearchHistory, []);
+        if (Array.isArray(history)) {
+            state.userSearchHistory = history;
+            safeSetLocalStorage("userSearchHistory", data.userSearchHistory, { skipRemote: true });
+            if (typeof renderTasteChips === "function") {
+                renderTasteChips();
             }
         }
     }
@@ -4288,8 +4387,15 @@ async function performSearch(isLiveSearch = false) {
 
         if (source === "youtube") {
             state.hasMoreResults = Boolean(state.youtubeNextPageToken);
+        } else if (source === "all") {
+            state.hasMoreResults = results.length >= 6;
         } else {
             state.hasMoreResults = results.length === 20;
+        }
+
+        // 記錄非連結的搜尋關鍵字作為個人喜好畫像（跨裝置雲端同步）
+        if (!isLiveSearch && !detectedYouTubeUrl && results.length > 0) {
+            recordSearchPreference(query);
         }
 
         // 显示搜索结果
@@ -4351,13 +4457,29 @@ async function loadMoreResults() {
         const results = await API.search(state.searchKeyword, source, 20, state.searchPage);
 
         if (results.length > 0) {
-            state.searchResults = [...state.searchResults, ...results];
-            state.hasMoreResults = source === "youtube" ? Boolean(state.youtubeNextPageToken) : results.length === 20;
-            displaySearchResults(results, {
-                totalCount: state.searchResults.length,
+            const existingKeys = new Set(state.searchResults.map(getSongKey).filter(Boolean));
+            const uniqueNew = results.filter((song) => {
+                const key = getSongKey(song);
+                if (key && existingKeys.has(key)) return false;
+                if (key) existingKeys.add(key);
+                return true;
             });
-            persistLastSearchState();
-            debugLog(`加载完成: 新增 ${results.length} 个结果`);
+            if (uniqueNew.length > 0) {
+                state.searchResults = [...state.searchResults, ...uniqueNew];
+                state.hasMoreResults = source === "youtube"
+                    ? Boolean(state.youtubeNextPageToken)
+                    : source === "all"
+                        ? uniqueNew.length >= 4
+                        : results.length === 20;
+                displaySearchResults(uniqueNew, {
+                    totalCount: state.searchResults.length,
+                });
+                persistLastSearchState();
+                debugLog(`加载完成: 新增 ${uniqueNew.length} 个结果`);
+            } else {
+                state.hasMoreResults = false;
+                showNotification("没有更多结果了");
+            }
         } else {
             state.hasMoreResults = false;
             showNotification("没有更多结果了");
@@ -4394,9 +4516,20 @@ function createSearchResultItem(song, index) {
     const info = document.createElement("div");
     info.className = "search-result-info";
 
+    const titleRow = document.createElement("div");
+    titleRow.className = "search-result-title-row";
+
     const title = document.createElement("div");
     title.className = "search-result-title";
     title.textContent = song.name || "未知歌曲";
+
+    const badgeMeta = getSourceBadgeMeta(song.source);
+    const sourceBadge = document.createElement("span");
+    sourceBadge.className = `search-source-badge search-source-badge--${badgeMeta.key}`;
+    sourceBadge.textContent = badgeMeta.label;
+
+    titleRow.appendChild(title);
+    titleRow.appendChild(sourceBadge);
 
     const artist = document.createElement("div");
     artist.className = "search-result-artist";
@@ -4406,7 +4539,7 @@ function createSearchResultItem(song, index) {
     const albumText = song.album ? ` - ${song.album}` : "";
     artist.textContent = `${artistName}${albumText}`;
 
-    info.appendChild(title);
+    info.appendChild(titleRow);
     info.appendChild(artist);
 
     const actions = document.createElement("div");
@@ -6808,7 +6941,407 @@ function pickRandomExploreSource() {
     return EXPLORE_RADAR_SOURCES[index];
 }
 
-// 探索雷达：通过代理后端随机搜歌并刷新播放列表
+/* ============================================================================
+ * 個人搜尋喜好畫像與「為你推薦」引擎（跨裝置雲端同步）
+ * ========================================================================== */
+
+const IGNORED_TASTE_TERMS = new Set([
+    "youtube", "未知艺术家", "未知藝術家", "unknown", "unknown artist",
+    "official", "music", "mv", "lyrics", "audio", "topic",
+]);
+
+function normalizeTasteTerm(raw) {
+    if (typeof raw !== "string") return "";
+    const cleaned = raw
+        .replace(/\s*-\s*Topic$/i, "")
+        .replace(/\s*VEVO$/i, "")
+        .replace(/\s*Official$/i, "")
+        .replace(/\s{2,}/g, " ")
+        .trim();
+    if (!cleaned || cleaned.length > 40) return "";
+    if (/^https?:\/\//i.test(cleaned) || isYouTubeUrlInput(cleaned)) return "";
+    if (IGNORED_TASTE_TERMS.has(cleaned.toLowerCase())) return "";
+    return cleaned;
+}
+
+function saveUserSearchHistory() {
+    const trimmed = Array.isArray(state.userSearchHistory) ? state.userSearchHistory.slice(0, 30) : [];
+    state.userSearchHistory = trimmed;
+    safeSetLocalStorage("userSearchHistory", JSON.stringify(trimmed));
+}
+
+function recordSearchPreference(keyword) {
+    const term = normalizeTasteTerm(keyword);
+    if (!term) return;
+    if (!Array.isArray(state.userSearchHistory)) {
+        state.userSearchHistory = [];
+    }
+    const lower = term.toLowerCase();
+    const now = Date.now();
+    const existing = state.userSearchHistory.find(
+        (item) => item && typeof item.keyword === "string" && item.keyword.toLowerCase() === lower
+    );
+    if (existing) {
+        existing.keyword = term;
+        existing.count = (Number(existing.count) || 1) + 1;
+        existing.lastAt = now;
+    } else {
+        state.userSearchHistory.unshift({ keyword: term, count: 1, lastAt: now });
+    }
+    state.userSearchHistory.sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0));
+    saveUserSearchHistory();
+    renderTasteChips();
+}
+
+function removeSearchPreference(keyword) {
+    if (!Array.isArray(state.userSearchHistory)) return;
+    const lower = String(keyword || "").toLowerCase();
+    state.userSearchHistory = state.userSearchHistory.filter(
+        (item) => !(item && typeof item.keyword === "string" && item.keyword.toLowerCase() === lower)
+    );
+    saveUserSearchHistory();
+    renderTasteChips();
+}
+
+function getTopTasteKeywords(limit = 8) {
+    const scoreMap = new Map();
+    const now = Date.now();
+    const dayMs = 24 * 60 * 60 * 1000;
+
+    const addScore = (rawTerm, points, fromSearch = false) => {
+        const term = normalizeTasteTerm(rawTerm);
+        if (!term) return;
+        const key = term.toLowerCase();
+        const prev = scoreMap.get(key) || { keyword: term, score: 0, fromSearch: false };
+        prev.score += points;
+        if (fromSearch) {
+            prev.keyword = term;
+            prev.fromSearch = true;
+        }
+        scoreMap.set(key, prev);
+    };
+
+    // 1. 過去搜尋紀錄（最高權重 + 近期加權）
+    if (Array.isArray(state.userSearchHistory)) {
+        for (const entry of state.userSearchHistory) {
+            if (!entry || typeof entry.keyword !== "string") continue;
+            const ageDays = Math.max(0, (now - (Number(entry.lastAt) || now)) / dayMs);
+            const recencyBonus = Math.max(0.5, 4 - ageDays * 0.25);
+            const countWeight = Math.min(Number(entry.count) || 1, 10) * 3;
+            addScore(entry.keyword, countWeight + recencyBonus, true);
+        }
+    }
+
+    // 2. 收藏列表常聽藝人
+    const extractArtists = (song) => {
+        if (!song) return [];
+        if (Array.isArray(song.artist)) return song.artist.slice(0, 2);
+        if (typeof song.artist === "string") {
+            return song.artist.split(/\s*[,，、\/&]\s*/).slice(0, 2);
+        }
+        return [];
+    };
+
+    if (Array.isArray(state.favoriteSongs)) {
+        for (const song of state.favoriteSongs) {
+            for (const artist of extractArtists(song)) {
+                addScore(artist, 2.5, false);
+            }
+        }
+    }
+
+    // 3. 播放列表藝人
+    if (Array.isArray(state.playlistSongs)) {
+        for (const song of state.playlistSongs) {
+            for (const artist of extractArtists(song)) {
+                addScore(artist, 1.2, false);
+            }
+        }
+    }
+
+    return Array.from(scoreMap.values())
+        .sort((a, b) => b.score - a.score)
+        .slice(0, limit);
+}
+
+function renderTasteChips() {
+    if (!dom.tasteChipsRow) return;
+    const top = getTopTasteKeywords(8);
+    if (top.length === 0) {
+        dom.tasteChipsRow.hidden = true;
+        dom.tasteChipsRow.innerHTML = "";
+        return;
+    }
+
+    dom.tasteChipsRow.hidden = false;
+    dom.tasteChipsRow.innerHTML = "";
+
+    top.forEach((entry) => {
+        const chip = document.createElement("span");
+        chip.className = "taste-chip";
+        chip.title = `搜尋「${entry.keyword}」`;
+
+        const label = document.createElement("span");
+        label.textContent = entry.keyword;
+        chip.appendChild(label);
+
+        chip.addEventListener("click", (e) => {
+            if (e.target.closest(".taste-chip__remove")) return;
+            if (dom.searchInput) {
+                dom.searchInput.value = entry.keyword;
+            }
+            state.searchSource = "all";
+            updateSourceLabel();
+            buildSourceMenu();
+            performSearch();
+        });
+
+        if (entry.fromSearch) {
+            const removeBtn = document.createElement("button");
+            removeBtn.type = "button";
+            removeBtn.className = "taste-chip__remove";
+            removeBtn.title = "從搜尋喜好中移除";
+            removeBtn.setAttribute("aria-label", `移除 ${entry.keyword}`);
+            removeBtn.textContent = "×";
+            removeBtn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                removeSearchPreference(entry.keyword);
+            });
+            chip.appendChild(removeBtn);
+        }
+
+        dom.tasteChipsRow.appendChild(chip);
+    });
+}
+
+function addSingleSongToPlaylist(song, options = {}) {
+    const { playNow = false, silent = false } = options;
+    if (!song || typeof song !== "object") return;
+    if (!Array.isArray(state.playlistSongs)) {
+        state.playlistSongs = [];
+    }
+    const key = getSongKey(song);
+    let idx = state.playlistSongs.findIndex((s) => key && getSongKey(s) === key);
+    if (idx === -1) {
+        const normalized = sanitizeImportedSong(song) || song;
+        state.playlistSongs.push(normalized);
+        idx = state.playlistSongs.length - 1;
+        renderPlaylist();
+        savePlayerState();
+        if (!silent) {
+            showNotification(`已將「${normalized.name}」加入播放列表`, "success");
+        }
+    } else if (!silent && !playNow) {
+        showNotification("此歌曲已在播放列表中", "info");
+    }
+
+    if (playNow && idx >= 0) {
+        state.currentList = "playlist";
+        state.currentPlaylist = "playlist";
+        playPlaylistSong(idx);
+    }
+}
+
+function renderRecommendedSongs(songs, seedLabels = []) {
+    if (!dom.recommendedSongsList) return;
+    state.recommendedSongs = Array.isArray(songs) ? songs : [];
+
+    if (dom.personalizedRecsSubtitle) {
+        dom.personalizedRecsSubtitle.textContent = seedLabels.length > 0
+            ? `根據你的喜好：${seedLabels.join("、")}`
+            : "精選跨來源熱門推薦";
+    }
+
+    if (dom.addAllRecsBtn) {
+        dom.addAllRecsBtn.hidden = state.recommendedSongs.length === 0;
+    }
+
+    if (state.recommendedSongs.length === 0) {
+        dom.recommendedSongsList.innerHTML = '<div class="rec-empty-hint">搜尋幾首你喜歡的歌，立即為你打造專屬跨來源推薦！</div>';
+        return;
+    }
+
+    dom.recommendedSongsList.innerHTML = "";
+    state.recommendedSongs.forEach((song) => {
+        const card = document.createElement("div");
+        card.className = "rec-song-card";
+
+        const artistName = Array.isArray(song.artist)
+            ? song.artist.join(", ")
+            : (song.artist || "未知藝術家");
+        const badgeMeta = getSourceBadgeMeta(song.source);
+
+        const top = document.createElement("div");
+        top.className = "rec-song-card__top";
+        const textWrap = document.createElement("div");
+        textWrap.style.minWidth = "0";
+        textWrap.style.flex = "1";
+
+        const titleEl = document.createElement("div");
+        titleEl.className = "rec-song-card__title";
+        titleEl.textContent = song.name || "未知歌曲";
+        titleEl.title = song.name || "";
+
+        const artistEl = document.createElement("div");
+        artistEl.className = "rec-song-card__artist";
+        artistEl.textContent = artistName;
+        artistEl.title = artistName;
+
+        textWrap.appendChild(titleEl);
+        textWrap.appendChild(artistEl);
+        top.appendChild(textWrap);
+
+        const footer = document.createElement("div");
+        footer.className = "rec-song-card__footer";
+
+        const badge = document.createElement("span");
+        badge.className = `search-source-badge search-source-badge--${badgeMeta.key}`;
+        badge.textContent = badgeMeta.label;
+
+        const btns = document.createElement("div");
+        btns.className = "rec-song-card__btns";
+
+        const favBtn = document.createElement("button");
+        favBtn.type = "button";
+        favBtn.className = "rec-card-btn favorite-toggle";
+        favBtn.dataset.favoriteKey = getSongKey(song) || "";
+        favBtn.title = "收藏";
+        favBtn.innerHTML = '<i class="far fa-heart"></i>';
+        favBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            toggleFavorite(song);
+        });
+
+        const addBtn = document.createElement("button");
+        addBtn.type = "button";
+        addBtn.className = "rec-card-btn";
+        addBtn.title = "加入播放列表";
+        addBtn.innerHTML = '<i class="fas fa-plus"></i>';
+        addBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            addSingleSongToPlaylist(song, { playNow: false });
+        });
+
+        const playBtn = document.createElement("button");
+        playBtn.type = "button";
+        playBtn.className = "rec-card-btn rec-card-btn--play";
+        playBtn.title = "立即播放";
+        playBtn.innerHTML = '<i class="fas fa-play"></i>';
+        playBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            addSingleSongToPlaylist(song, { playNow: true, silent: true });
+        });
+
+        btns.appendChild(favBtn);
+        btns.appendChild(addBtn);
+        btns.appendChild(playBtn);
+
+        footer.appendChild(badge);
+        footer.appendChild(btns);
+
+        card.appendChild(top);
+        card.appendChild(footer);
+        dom.recommendedSongsList.appendChild(card);
+    });
+
+    if (typeof updateFavoriteIcons === "function") {
+        updateFavoriteIcons();
+    }
+}
+
+async function loadPersonalizedRecommendations(options = {}) {
+    const { forceRefresh = false } = options;
+    if (!dom.recommendedSongsList || state.isLoadingRecs) return;
+    if (state.recsInitialized && !forceRefresh && state.recommendedSongs.length > 0) return;
+
+    state.isLoadingRecs = true;
+    state.recsInitialized = true;
+    if (dom.refreshRecsBtn) dom.refreshRecsBtn.disabled = true;
+    dom.recommendedSongsList.innerHTML = '<div class="rec-empty-hint"><i class="fas fa-spinner fa-spin"></i> 正在為你挑選專屬音樂...</div>';
+
+    try {
+        renderTasteChips();
+        const topTaste = getTopTasteKeywords(6);
+        let seeds = [];
+
+        if (topTaste.length > 0) {
+            // 隨機加權挑選 2 個偏好關鍵字，讓每次「換一批」都有新鮮感
+            const pool = [...topTaste];
+            while (seeds.length < 2 && pool.length > 0) {
+                const pickIdx = Math.floor(Math.random() * Math.min(pool.length, 4));
+                seeds.push(pool.splice(pickIdx, 1)[0].keyword);
+            }
+        } else {
+            seeds = [pickRandomExploreGenre()];
+        }
+
+        const existingKeys = new Set([
+            ...(Array.isArray(state.playlistSongs) ? state.playlistSongs : []).map(getSongKey),
+            ...(Array.isArray(state.favoriteSongs) ? state.favoriteSongs : []).map(getSongKey),
+        ].filter(Boolean));
+
+        const settled = await Promise.allSettled(
+            seeds.map((kw) => API.search(kw, "all", 10, 1))
+        );
+
+        const buckets = settled
+            .filter((r) => r.status === "fulfilled" && Array.isArray(r.value) && r.value.length > 0)
+            .map((r) => r.value);
+
+        const combined = [];
+        const seen = new Set(existingKeys);
+        const maxLen = buckets.length > 0 ? Math.max(...buckets.map((b) => b.length)) : 0;
+
+        for (let i = 0; i < maxLen; i += 1) {
+            for (const b of buckets) {
+                const song = b[i];
+                if (!song) continue;
+                const key = getSongKey(song);
+                if (key && seen.has(key)) continue;
+                if (key) seen.add(key);
+                combined.push(song);
+            }
+        }
+
+        // 小幅打亂前段順序讓「換一批」有感
+        const picks = combined.slice(0, 18);
+        for (let i = picks.length - 1; i > 0; i -= 1) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [picks[i], picks[j]] = [picks[j], picks[i]];
+        }
+
+        renderRecommendedSongs(picks.slice(0, 12), topTaste.length > 0 ? seeds : []);
+    } catch (error) {
+        console.warn("載入個人推薦失敗:", error);
+        dom.recommendedSongsList.innerHTML = '<div class="rec-empty-hint">暫時無法載入推薦，請點擊「換一批」重試</div>';
+    } finally {
+        state.isLoadingRecs = false;
+        if (dom.refreshRecsBtn) dom.refreshRecsBtn.disabled = false;
+    }
+}
+
+function addAllRecommendedToPlaylist() {
+    if (!Array.isArray(state.recommendedSongs) || state.recommendedSongs.length === 0) return;
+    if (!Array.isArray(state.playlistSongs)) state.playlistSongs = [];
+    const existingKeys = new Set(state.playlistSongs.map(getSongKey).filter(Boolean));
+    let added = 0;
+    for (const song of state.recommendedSongs) {
+        const key = getSongKey(song);
+        if (key && existingKeys.has(key)) continue;
+        if (key) existingKeys.add(key);
+        state.playlistSongs.push(sanitizeImportedSong(song) || song);
+        added += 1;
+    }
+    if (added > 0) {
+        renderPlaylist();
+        savePlayerState();
+        showNotification(`已將 ${added} 首推薦歌曲加入播放列表`, "success");
+    } else {
+        showNotification("這些推薦歌曲都已在播放列表中", "info");
+    }
+}
+
+// 探索雷达：優先依據用戶搜尋與聽歌喜好跨來源推薦新歌，並保留雷達風格驚喜
 async function exploreOnlineMusic() {
     const desktopButton = dom.loadOnlineBtn;
     const mobileButton = dom.mobileExploreButton;
@@ -6835,13 +7368,17 @@ async function exploreOnlineMusic() {
     try {
         setLoadingState(true);
 
-        const randomGenre = pickRandomExploreGenre();
-        const source = pickRandomExploreSource();
-        const results = await API.search(randomGenre, source, 30, 1);
+        const topTaste = getTopTasteKeywords(6);
+        const usePersonalTaste = topTaste.length > 0 && Math.random() < 0.75;
+        const keyword = usePersonalTaste
+            ? topTaste[Math.floor(Math.random() * topTaste.length)].keyword
+            : pickRandomExploreGenre();
+
+        const results = await API.search(keyword, "all", 24, 1);
 
         if (!Array.isArray(results) || results.length === 0) {
             showNotification("探索雷达：未找到歌曲", "error");
-            debugLog(`探索雷达未找到歌曲，关键词：${randomGenre}，音源：${source}`);
+            debugLog(`探索雷达未找到歌曲，关键词：${keyword}`);
             return;
         }
 
@@ -6850,10 +7387,11 @@ async function exploreOnlineMusic() {
             name: song.name,
             artist: Array.isArray(song.artist) ? song.artist.join(" / ") : (song.artist || "未知艺术家"),
             album: song.album || "",
-            source: song.source || source,
+            source: song.source || "youtube",
             lyric_id: song.lyric_id || song.id,
-            pic_id: song.pic_id || song.pic || "",
-            url_id: song.url_id,
+            pic_id: song.pic_id || song.pic || song.id || "",
+            url_id: song.url_id || song.id,
+            thumbnail: song.thumbnail,
         }));
 
         const existingSongs = Array.isArray(state.playlistSongs) ? state.playlistSongs.slice() : [];
@@ -6875,7 +7413,7 @@ async function exploreOnlineMusic() {
 
         if (appendedSongs.length === 0) {
             showNotification("探索雷达：本次未找到新的歌曲，当前列表已包含这些曲目", "info");
-            debugLog(`探索雷达无新增歌曲，关键词：${randomGenre}`);
+            debugLog(`探索雷达无新增歌曲，关键词：${keyword}`);
             return;
         }
 
@@ -6887,8 +7425,12 @@ async function exploreOnlineMusic() {
         renderPlaylist();
         updatePlaylistHighlight();
 
-        showNotification(`探索雷达：新增${appendedSongs.length}首 ${randomGenre} 歌曲`);
-        debugLog(`探索雷达加载成功，关键词：${randomGenre}，音源：${source}，新增歌曲数：${appendedSongs.length}`);
+        showNotification(
+            usePersonalTaste
+                ? `探索雷達：根據你的搜尋喜好「${keyword}」推薦了 ${appendedSongs.length} 首歌曲`
+                : `探索雷達：新增 ${appendedSongs.length} 首「${keyword}」風格歌曲`
+        );
+        debugLog(`探索雷达加载成功，关键词：${keyword}（個人喜好=${usePersonalTaste}），新增歌曲数：${appendedSongs.length}`);
 
         const shouldAutoplay = existingSongs.length === 0 && state.playlistSongs.length > 0;
         if (shouldAutoplay) {
@@ -7285,6 +7827,16 @@ function initSettings() {
     if (dom.settingsLogoutBtn) {
         dom.settingsLogoutBtn.addEventListener("click", performLogout);
     }
+    if (dom.refreshRecsBtn) {
+        dom.refreshRecsBtn.addEventListener("click", () => {
+            loadPersonalizedRecommendations({ forceRefresh: true });
+        });
+    }
+    if (dom.addAllRecsBtn) {
+        dom.addAllRecsBtn.addEventListener("click", addAllRecommendedToPlaylist);
+    }
+    renderTasteChips();
+    loadPersonalizedRecommendations();
     if (dom.settingsModal) {
         dom.settingsModal.addEventListener("click", (e) => {
             if (e.target === dom.settingsModal) closeSettingsModal();

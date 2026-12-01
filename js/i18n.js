@@ -1,7 +1,11 @@
 (function () {
     const translations = {
         // common
+        "全部來源": "All Sources",
         "YouTube": "YouTube",
+        "為你推薦": "Recommended for You",
+        "換一批": "Refresh",
+        "全部加入": "Add All",
         "网易云音乐": "Netease Music",
         "酷我音乐": "Kuwo Music",
         "JOOX音乐": "JOOX Music",

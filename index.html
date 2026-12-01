@@ -163,7 +163,7 @@
                     </div>
                     <div class="source-select-wrapper" id="sourceSelectWrapper">
                         <button id="sourceSelectButton" class="source-select-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
-                            <span id="sourceSelectLabel">YouTube</span>
+                            <span id="sourceSelectLabel">全部來源</span>
                             <i class="fas fa-chevron-down caret-icon" aria-hidden="true"></i>
                         </button>
                         <div id="sourceMenu" class="source-menu" role="listbox" aria-labelledby="sourceSelectButton"></div>
@@ -187,6 +187,29 @@
                         </div>
                     </div>
                 </div>
+            </div>
+            <div id="personalizedRecsSection" class="personalized-recs" aria-label="為你推薦">
+                <div class="personalized-recs__header">
+                    <div class="personalized-recs__title-group">
+                        <span class="personalized-recs__title">
+                            <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>
+                            為你推薦
+                        </span>
+                        <span id="personalizedRecsSubtitle" class="personalized-recs__subtitle">根據你的搜尋與聽歌喜好</span>
+                    </div>
+                    <div class="personalized-recs__actions">
+                        <button type="button" id="addAllRecsBtn" class="recs-mini-btn" title="將推薦歌曲全部加入播放列表" hidden>
+                            <i class="fas fa-plus" aria-hidden="true"></i>
+                            <span>全部加入</span>
+                        </button>
+                        <button type="button" id="refreshRecsBtn" class="recs-mini-btn" title="換一批推薦歌曲">
+                            <i class="fas fa-rotate" aria-hidden="true"></i>
+                            <span>換一批</span>
+                        </button>
+                    </div>
+                </div>
+                <div id="tasteChipsRow" class="taste-chips-row" hidden></div>
+                <div id="recommendedSongsList" class="recommended-songs-list"></div>
             </div>
             <div id="searchResults" class="search-results">
                 <div id="searchResultsList" class="search-results-list"></div>

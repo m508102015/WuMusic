@@ -2504,6 +2504,300 @@ input[type="range"]:active::-moz-range-thumb {
     color: #ff4d4f;
 }
 
+/* ── 搜尋來源標籤徽章 ── */
+.search-result-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.search-result-title-row .search-result-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.search-source-badge {
+    flex-shrink: 0;
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    letter-spacing: 0.2px;
+    background: rgba(255, 255, 255, 0.12);
+    color: var(--text-secondary-color);
+    border: 1px solid var(--border-color);
+}
+
+.search-source-badge--youtube {
+    background: rgba(239, 68, 68, 0.14);
+    color: #f87171;
+    border-color: rgba(239, 68, 68, 0.3);
+}
+
+.search-source-badge--netease {
+    background: rgba(26, 188, 156, 0.15);
+    color: #1abc9c;
+    border-color: rgba(26, 188, 156, 0.32);
+}
+
+.search-source-badge--kuwo {
+    background: rgba(245, 158, 11, 0.14);
+    color: #f59e0b;
+    border-color: rgba(245, 158, 11, 0.3);
+}
+
+.search-source-badge--joox {
+    background: rgba(34, 197, 94, 0.14);
+    color: #22c55e;
+    border-color: rgba(34, 197, 94, 0.3);
+}
+
+.search-source-badge--bilibili {
+    background: rgba(56, 189, 248, 0.14);
+    color: #38bdf8;
+    border-color: rgba(56, 189, 248, 0.3);
+}
+
+/* ── 個人化「為你推薦」面板 ── */
+.personalized-recs {
+    margin: 12px 0 6px;
+    padding: 12px 14px;
+    border-radius: 16px;
+    background: var(--component-bg);
+    border: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.personalized-recs[hidden] {
+    display: none !important;
+}
+
+.personalized-recs__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.personalized-recs__title-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+}
+
+.personalized-recs__title {
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: var(--text-color);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.personalized-recs__title i {
+    color: var(--primary-color);
+}
+
+.personalized-recs__subtitle {
+    font-size: 0.8rem;
+    color: var(--text-secondary-color);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 340px;
+}
+
+.personalized-recs__actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.recs-mini-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border-color);
+    background: var(--container-bg);
+    color: var(--text-color);
+    font-size: 0.78rem;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.recs-mini-btn:hover:not(:disabled) {
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+}
+
+.recs-mini-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.recs-mini-btn[hidden] {
+    display: none !important;
+}
+
+.taste-chips-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+.taste-chips-row[hidden] {
+    display: none !important;
+}
+
+.taste-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--container-bg);
+    border: 1px solid var(--border-color);
+    color: var(--text-color);
+    font-size: 0.78rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.taste-chip:hover {
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+}
+
+.taste-chip__remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary-color);
+    font-size: 0.72rem;
+    cursor: pointer;
+    padding: 0;
+}
+
+.taste-chip__remove:hover {
+    background: rgba(239, 68, 68, 0.2);
+    color: #ef4444;
+}
+
+.recommended-songs-list {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+}
+
+.rec-song-card {
+    flex: 0 0 210px;
+    min-width: 0;
+    padding: 10px 12px;
+    border-radius: 13px;
+    background: var(--container-bg);
+    border: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+    transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.rec-song-card:hover {
+    border-color: var(--primary-color);
+    transform: translateY(-1px);
+}
+
+.rec-song-card__top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.rec-song-card__title {
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--text-color);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rec-song-card__artist {
+    font-size: 0.76rem;
+    color: var(--text-secondary-color);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-top: 2px;
+}
+
+.rec-song-card__footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.rec-song-card__btns {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.rec-card-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 1px solid var(--border-color);
+    background: var(--component-bg);
+    color: var(--text-color);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.rec-card-btn--play {
+    background: var(--primary-color);
+    border-color: transparent;
+    color: #ffffff;
+}
+
+.rec-card-btn:hover {
+    transform: scale(1.06);
+    border-color: var(--primary-color);
+}
+
+.rec-empty-hint {
+    font-size: 0.82rem;
+    color: var(--text-secondary-color);
+    padding: 6px 2px;
+}
+
 .genre-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
