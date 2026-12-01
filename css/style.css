@@ -1530,6 +1530,10 @@ html.mobile-view .favorites .favorite-item-action--remove {
     justify-content: center;
 }
 
+.lyrics-header {
+    display: none;
+}
+
 .lyrics-scroll {
     flex: 1;
     width: 100%;

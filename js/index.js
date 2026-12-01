@@ -10,6 +10,8 @@ const dom = {
     lyrics: document.getElementById("lyrics"),
     lyricsScroll: document.getElementById("lyricsScroll"),
     lyricsContent: document.getElementById("lyricsContent"),
+    lyricsFontDecBtn: document.getElementById("lyricsFontDecBtn"),
+    lyricsFontIncBtn: document.getElementById("lyricsFontIncBtn"),
     mobileInlineLyrics: document.getElementById("mobileInlineLyrics"),
     mobileInlineLyricsScroll: document.getElementById("mobileInlineLyricsScroll"),
     mobileInlineLyricsContent: document.getElementById("mobileInlineLyricsContent"),
@@ -7859,6 +7861,43 @@ function initSettings() {
             setRecsCollapsed(!collapsed);
         });
     }
+    // 電腦版預設收合「為你推薦」，確保下方封面、長歌單與歌詞獲得完整視窗高度
+    if (!isMobileView) {
+        setRecsCollapsed(true);
+    }
+
+    // 歌詞字體大小調整 + 點擊任一句同步歌詞跳轉播放進度
+    const LYRICS_SCALE_KEY = "lyricsFontScale";
+    let lyricsFontScale = Number.parseFloat(safeGetLocalStorage(LYRICS_SCALE_KEY) || "1");
+    if (!Number.isFinite(lyricsFontScale) || lyricsFontScale < 0.8 || lyricsFontScale > 1.5) {
+        lyricsFontScale = 1;
+    }
+    const applyLyricsScale = (scale) => {
+        lyricsFontScale = Math.round(Math.min(1.45, Math.max(0.85, scale)) * 100) / 100;
+        document.documentElement.style.setProperty("--lyrics-font-scale", String(lyricsFontScale));
+        safeSetLocalStorage(LYRICS_SCALE_KEY, String(lyricsFontScale), { skipRemote: true });
+    };
+    applyLyricsScale(lyricsFontScale);
+    if (dom.lyricsFontDecBtn) {
+        dom.lyricsFontDecBtn.addEventListener("click", () => applyLyricsScale(lyricsFontScale - 0.1));
+    }
+    if (dom.lyricsFontIncBtn) {
+        dom.lyricsFontIncBtn.addEventListener("click", () => applyLyricsScale(lyricsFontScale + 0.1));
+    }
+    const handleLyricLineClick = (event) => {
+        const lineEl = event.target.closest("div[data-time]");
+        if (!lineEl) return;
+        const targetTime = Number.parseFloat(lineEl.dataset.time || "");
+        if (!Number.isFinite(targetTime)) return;
+        seekAudio(targetTime);
+    };
+    if (dom.lyricsContent) {
+        dom.lyricsContent.addEventListener("click", handleLyricLineClick);
+    }
+    if (dom.mobileInlineLyricsContent) {
+        dom.mobileInlineLyricsContent.addEventListener("click", handleLyricLineClick);
+    }
+
     renderTasteChips();
     loadPersonalizedRecommendations();
     if (dom.settingsModal) {

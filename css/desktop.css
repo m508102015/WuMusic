@@ -103,3 +103,189 @@ html.desktop-view .search-results-list {
 html.desktop-view .search-results {
     gap: 0;
 }
+
+/* ===== 桌面端寬敞現代三欄配置（長歌單 + 完整歌詞視圖）===== */
+html.desktop-view body {
+    padding: 16px 20px;
+}
+
+html.desktop-view .container {
+    width: min(1440px, 96vw);
+    aspect-ratio: auto;
+    height: min(92vh, 920px);
+    min-height: 640px;
+    max-height: none;
+    padding: 18px 24px 16px;
+    gap: 14px;
+    grid-template-columns: 260px minmax(340px, 1.18fr) minmax(320px, 1fr);
+    grid-template-rows: auto auto minmax(340px, 1fr) 72px;
+}
+
+html.desktop-view .header h1 {
+    font-size: 1.75em;
+}
+
+html.desktop-view .header .warning {
+    margin-top: 4px;
+    font-size: 0.84em;
+}
+
+html.desktop-view .search-area {
+    padding: 12px 16px;
+    border-radius: 14px;
+}
+
+html.desktop-view .personalized-recs {
+    margin: 8px 0 0;
+    padding: 10px 12px;
+    gap: 8px;
+}
+
+html.desktop-view .personalized-recs.is-collapsed {
+    padding: 7px 12px;
+}
+
+html.desktop-view .personalized-recs:not(.is-collapsed) .recommended-songs-list {
+    max-height: 124px;
+}
+
+html.desktop-view .cover-area {
+    padding: 18px 16px;
+    gap: 12px;
+}
+
+html.desktop-view .album-cover {
+    width: 184px;
+    height: 184px;
+    min-height: 184px;
+    margin-bottom: 4px;
+}
+
+html.desktop-view .current-song-title-row .current-song-title {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    line-height: 1.35;
+}
+
+/* 長歌單最佳化：減少頂部浪費空間、順暢捲動與清晰曲目列 */
+html.desktop-view .playlist,
+html.desktop-view .playlist.favorites {
+    padding: 58px 14px 12px 16px;
+}
+
+html.desktop-view .playlist-header {
+    top: 12px;
+    left: 16px;
+    right: 12px;
+}
+
+html.desktop-view .playlist-scroll {
+    padding-right: 6px;
+    margin-right: -4px;
+    scrollbar-width: thin;
+}
+
+html.desktop-view .playlist-items .playlist-item {
+    padding: 9px 104px 9px 12px;
+    font-size: 13.5px;
+    line-height: 1.45;
+    margin-bottom: 3px;
+    border-radius: 10px;
+}
+
+html.desktop-view .playlist-items .playlist-item:hover {
+    transform: none;
+}
+
+/* 歌詞面板最佳化：獨立工具列 + 上下漸層淡出 + 平滑置中 */
+html.desktop-view .lyrics {
+    padding: 12px 16px 14px;
+    justify-content: flex-start;
+}
+
+html.desktop-view .lyrics-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 8px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--border-color);
+    flex-shrink: 0;
+}
+
+html.desktop-view .lyrics-header__title {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-secondary-color);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+html.desktop-view .lyrics-header__controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+html.desktop-view .lyrics-tool-btn {
+    padding: 3px 9px;
+    border-radius: 8px;
+    border: 1px solid var(--border-color);
+    background: var(--container-bg);
+    color: var(--text-secondary-color);
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+html.desktop-view .lyrics-tool-btn:hover {
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+}
+
+html.desktop-view .lyrics:not(.empty) .lyrics-scroll {
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 90%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 90%, transparent 100%);
+}
+
+html.desktop-view .lyrics:not(.empty) .lyrics-content {
+    padding: 30% 6px;
+}
+
+html.desktop-view .lyrics-content > div {
+    font-size: calc(1rem * var(--lyrics-font-scale, 1));
+    line-height: 1.75;
+    padding: 7px 12px;
+    margin-bottom: 6px;
+    border-radius: 10px;
+    color: var(--text-secondary-color);
+    transition: color 0.22s ease, background-color 0.22s ease, font-size 0.22s ease;
+}
+
+html.desktop-view .lyrics-content > div[data-time] {
+    cursor: pointer;
+}
+
+html.desktop-view .lyrics-content > div[data-time]:hover {
+    background: var(--item-hover-bg);
+    color: var(--text-color);
+}
+
+html.desktop-view .lyrics .current {
+    font-size: calc(1.16rem * var(--lyrics-font-scale, 1));
+    line-height: 1.65;
+    color: var(--lyrics-highlight-text);
+    font-weight: 700;
+    background-color: var(--lyrics-highlight-bg);
+    transform: none;
+    box-shadow: 0 4px 14px var(--lyrics-highlight-shadow);
+}
+
+html.desktop-view .lyrics-content > div.plain-lyric-line {
+    color: var(--text-color);
+    opacity: 0.9;
+}
