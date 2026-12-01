@@ -2505,14 +2505,16 @@ input[type="range"]:active::-moz-range-thumb {
 }
 
 /* ── 搜尋來源標籤徽章 ── */
-.search-result-title-row {
+.search-result-meta-row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     min-width: 0;
+    margin-top: 2px;
 }
 
-.search-result-title-row .search-result-title {
+.search-result-meta-row .search-result-artist {
+    flex: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2521,14 +2523,15 @@ input[type="range"]:active::-moz-range-thumb {
 
 .search-source-badge {
     flex-shrink: 0;
-    font-size: 0.7rem;
+    font-size: 0.68rem;
     font-weight: 700;
-    padding: 2px 7px;
+    padding: 1px 7px;
     border-radius: 999px;
     letter-spacing: 0.2px;
     background: rgba(255, 255, 255, 0.12);
     color: var(--text-secondary-color);
     border: 1px solid var(--border-color);
+    line-height: 1.45;
 }
 
 .search-source-badge--youtube {
@@ -2574,6 +2577,19 @@ input[type="range"]:active::-moz-range-thumb {
 }
 
 .personalized-recs[hidden] {
+    display: none !important;
+}
+
+.personalized-recs.is-collapsed {
+    padding: 9px 14px;
+    gap: 0;
+}
+
+.personalized-recs.is-collapsed .personalized-recs__subtitle,
+.personalized-recs.is-collapsed #addAllRecsBtn,
+.personalized-recs.is-collapsed #refreshRecsBtn,
+.personalized-recs.is-collapsed .taste-chips-row,
+.personalized-recs.is-collapsed .recommended-songs-list {
     display: none !important;
 }
 
@@ -2710,7 +2726,7 @@ input[type="range"]:active::-moz-range-thumb {
 }
 
 .rec-song-card {
-    flex: 0 0 210px;
+    flex: 0 0 236px;
     min-width: 0;
     padding: 10px 12px;
     border-radius: 13px;
@@ -2738,10 +2754,13 @@ input[type="range"]:active::-moz-range-thumb {
 .rec-song-card__title {
     font-size: 0.86rem;
     font-weight: 600;
+    line-height: 1.35;
     color: var(--text-color);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    word-break: break-word;
 }
 
 .rec-song-card__artist {

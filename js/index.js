@@ -31,6 +31,7 @@ const dom = {
     recommendedSongsList: document.getElementById("recommendedSongsList"),
     refreshRecsBtn: document.getElementById("refreshRecsBtn"),
     addAllRecsBtn: document.getElementById("addAllRecsBtn"),
+    toggleRecsCollapseBtn: document.getElementById("toggleRecsCollapseBtn"),
     notification: document.getElementById("notification"),
     albumCover: document.getElementById("albumCover"),
     ytFallbackOverlay: document.getElementById("ytFallbackOverlay"),
@@ -4398,6 +4399,11 @@ async function performSearch(isLiveSearch = false) {
             recordSearchPreference(query);
         }
 
+        // 手機搜尋出結果時自動收合「為你推薦」，把完整可視高度留給搜尋結果
+        if (isMobileView && state.searchResults.length > 0 && typeof setRecsCollapsed === "function") {
+            setRecsCollapsed(true);
+        }
+
         // 显示搜索结果
         displaySearchResults(results, {
             reset: state.searchPage === 1,
@@ -4516,31 +4522,32 @@ function createSearchResultItem(song, index) {
     const info = document.createElement("div");
     info.className = "search-result-info";
 
-    const titleRow = document.createElement("div");
-    titleRow.className = "search-result-title-row";
-
     const title = document.createElement("div");
     title.className = "search-result-title";
     title.textContent = song.name || "未知歌曲";
+    title.title = song.name || "";
+
+    const metaRow = document.createElement("div");
+    metaRow.className = "search-result-meta-row";
 
     const badgeMeta = getSourceBadgeMeta(song.source);
     const sourceBadge = document.createElement("span");
     sourceBadge.className = `search-source-badge search-source-badge--${badgeMeta.key}`;
     sourceBadge.textContent = badgeMeta.label;
 
-    titleRow.appendChild(title);
-    titleRow.appendChild(sourceBadge);
-
     const artist = document.createElement("div");
     artist.className = "search-result-artist";
     const artistName = Array.isArray(song.artist)
         ? song.artist.join(', ')
         : (song.artist || "未知艺术家");
-    const albumText = song.album ? ` - ${song.album}` : "";
+    const albumText = song.album && song.album !== "YouTube" ? ` - ${song.album}` : "";
     artist.textContent = `${artistName}${albumText}`;
 
-    info.appendChild(titleRow);
-    info.appendChild(artist);
+    metaRow.appendChild(sourceBadge);
+    metaRow.appendChild(artist);
+
+    info.appendChild(title);
+    info.appendChild(metaRow);
 
     const actions = document.createElement("div");
     actions.className = "search-result-actions";
@@ -7320,6 +7327,17 @@ async function loadPersonalizedRecommendations(options = {}) {
     }
 }
 
+function setRecsCollapsed(collapsed) {
+    if (!dom.personalizedRecsSection) return;
+    const isCollapsed = Boolean(collapsed);
+    dom.personalizedRecsSection.classList.toggle("is-collapsed", isCollapsed);
+    if (dom.toggleRecsCollapseBtn) {
+        dom.toggleRecsCollapseBtn.innerHTML = isCollapsed
+            ? '<i class="fas fa-chevron-down" aria-hidden="true"></i><span>展開</span>'
+            : '<i class="fas fa-chevron-up" aria-hidden="true"></i><span>收合</span>';
+    }
+}
+
 function addAllRecommendedToPlaylist() {
     if (!Array.isArray(state.recommendedSongs) || state.recommendedSongs.length === 0) return;
     if (!Array.isArray(state.playlistSongs)) state.playlistSongs = [];
@@ -7834,6 +7852,12 @@ function initSettings() {
     }
     if (dom.addAllRecsBtn) {
         dom.addAllRecsBtn.addEventListener("click", addAllRecommendedToPlaylist);
+    }
+    if (dom.toggleRecsCollapseBtn) {
+        dom.toggleRecsCollapseBtn.addEventListener("click", () => {
+            const collapsed = Boolean(dom.personalizedRecsSection?.classList.contains("is-collapsed"));
+            setRecsCollapsed(!collapsed);
+        });
     }
     renderTasteChips();
     loadPersonalizedRecommendations();
