@@ -82,6 +82,17 @@ const dom = {
     saveSettingsBtn: document.getElementById("saveSettingsBtn"),
     openSettingsBtn: document.getElementById("openSettingsBtn"),
     radarGenreList: document.getElementById("radarGenreList"),
+    youtubeApiKeyInput: document.getElementById("youtubeApiKeyInput"),
+    youtubeInstancesInput: document.getElementById("youtubeInstancesInput"),
+    mobileSettingsToggle: document.getElementById("mobileSettingsToggle"),
+    headerUserBadge: document.getElementById("headerUserBadge"),
+    headerAdminBtn: document.getElementById("headerAdminBtn"),
+    headerLogoutBtn: document.getElementById("headerLogoutBtn"),
+    accountSettingsSection: document.getElementById("accountSettingsSection"),
+    settingsUserName: document.getElementById("settingsUserName"),
+    settingsUserMeta: document.getElementById("settingsUserMeta"),
+    settingsAdminBtn: document.getElementById("settingsAdminBtn"),
+    settingsLogoutBtn: document.getElementById("settingsLogoutBtn"),
     logo: document.querySelector(".header h1"),
 };
 
@@ -648,11 +659,72 @@ function buildAudioProxyUrl(url) {
 }
 
 const SOURCE_OPTIONS = [
+    { value: "youtube", label: "YouTube" },
     { value: "netease", label: "网易云音乐" },
     { value: "kuwo", label: "酷我音乐" },
     { value: "joox", label: "JOOX音乐" },
     { value: "bilibili", label: "哔哩哔哩" }
 ];
+
+const YOUTUBE_API_ENDPOINT = "/api/youtube";
+const YOUTUBE_API_KEY_STORAGE = "youtubeApiKey";
+const YOUTUBE_INSTANCES_STORAGE = "youtubeInstances";
+const YOUTUBE_URL_DETECT_RE = /(?:youtube\.com\/|youtu\.be\/|music\.youtube\.com\/)/i;
+const YOUTUBE_VIDEO_ID_RE = /^[\w-]{11}$/;
+
+function isYouTubeUrlInput(text) {
+    return typeof text === "string" && YOUTUBE_URL_DETECT_RE.test(text.trim());
+}
+
+function isYouTubeSong(song) {
+    return Boolean(song && String(song.source || "").toLowerCase() === "youtube");
+}
+
+function getYouTubeApiKey() {
+    const val = safeGetLocalStorage(YOUTUBE_API_KEY_STORAGE);
+    return typeof val === "string" ? val.trim() : "";
+}
+
+function getYouTubeCustomInstances() {
+    const val = safeGetLocalStorage(YOUTUBE_INSTANCES_STORAGE);
+    return typeof val === "string" ? val.trim() : "";
+}
+
+function getYouTubeArtworkUrl(song) {
+    if (!song) return "";
+    if (typeof song.thumbnail === "string" && song.thumbnail.trim()) {
+        return preferHttpsUrl(song.thumbnail.trim());
+    }
+    const vid = String(song.pic_id || song.id || "").trim();
+    if (YOUTUBE_VIDEO_ID_RE.test(vid)) {
+        return `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+    }
+    return "";
+}
+
+function buildYouTubeStreamUrl(videoId, quality = "320", options = {}) {
+    const { nocache = false, download = false, filename = "" } = options;
+    const params = new URLSearchParams({
+        action: "stream",
+        id: String(videoId || "").trim(),
+        br: String(quality || "320"),
+    });
+    const customInstances = getYouTubeCustomInstances();
+    if (customInstances) {
+        params.set("instances", customInstances);
+    }
+    if (nocache) {
+        params.set("nocache", "true");
+        params.set("t", String(Date.now()));
+    }
+    if (download) {
+        params.set("download", "1");
+        if (filename) {
+            params.set("filename", filename);
+        }
+    }
+    return `${YOUTUBE_API_ENDPOINT}?${params.toString()}`;
+}
 
 function normalizeSource(value) {
     const allowed = SOURCE_OPTIONS.map(option => option.value);
@@ -812,7 +884,60 @@ const API = {
         }
     },
 
-    search: async (keyword, source = "netease", count = 20, page = 1) => {
+    search: async (keyword, source = "youtube", count = 20, page = 1) => {
+        if (source === "youtube") {
+            const params = new URLSearchParams({
+                action: "search",
+                q: keyword,
+                limit: String(count),
+            });
+            if (page > 1 && state.youtubeNextPageToken) {
+                params.set("pageToken", state.youtubeNextPageToken);
+            }
+            const url = `${YOUTUBE_API_ENDPOINT}?${params.toString()}`;
+            const headers = { Accept: "application/json" };
+            const ytKey = getYouTubeApiKey();
+            if (ytKey) headers["X-YouTube-Api-Key"] = ytKey;
+            const ytInstances = getYouTubeCustomInstances();
+            if (ytInstances) headers["X-YouTube-Instances"] = ytInstances;
+
+            try {
+                debugLog(`YouTube API请求: ${url}`);
+                const response = await fetch(url, { headers });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    throw new Error(data.error || `YouTube 搜尋失敗 (${response.status})`);
+                }
+                if (data.warning) {
+                    showNotification(data.warning, "warning");
+                }
+                if (data.error && (!Array.isArray(data.items) || data.items.length === 0)) {
+                    showNotification(data.error, "error");
+                }
+
+                state.youtubeNextPageToken = data.nextPageToken || null;
+                state.lastYouTubeSearchType = data.type || "search";
+
+                const items = Array.isArray(data.items) ? data.items : [];
+                debugLog(`YouTube 返回结果: ${items.length} 首 (type=${state.lastYouTubeSearchType}, provider=${data.provider || "unknown"})`);
+                return items.map(song => ({
+                    id: song.id,
+                    name: song.name,
+                    artist: song.artist || "YouTube",
+                    album: song.album || "YouTube",
+                    pic_id: song.pic_id || song.id,
+                    url_id: song.url_id || song.id,
+                    lyric_id: song.lyric_id || song.id,
+                    source: "youtube",
+                    duration: Number(song.duration) || 0,
+                    thumbnail: song.thumbnail || getYouTubeArtworkUrl(song),
+                }));
+            } catch (error) {
+                debugLog(`YouTube API错误: ${error.message}`);
+                throw error;
+            }
+        }
+
         const signature = API.generateSignature();
         const url = `${API.baseUrl}?types=search&source=${source}&name=${encodeURIComponent(keyword)}&count=${count}&pages=${page}&s=${signature}`;
 
@@ -893,16 +1018,33 @@ const API = {
     },
 
     getSongUrl: (song, quality = "320") => {
+        if (isYouTubeSong(song)) {
+            return buildYouTubeStreamUrl(song.id, quality);
+        }
         const signature = API.generateSignature();
         return `${API.baseUrl}?types=url&id=${song.id}&source=${song.source || "netease"}&br=${quality}&s=${signature}`;
     },
 
     getLyric: (song) => {
+        if (isYouTubeSong(song)) {
+            const artistText = Array.isArray(song.artist) ? song.artist.join(", ") : (song.artist || "");
+            const duration = Number(song.duration) || (Number.isFinite(dom.audioPlayer?.duration) ? Math.round(dom.audioPlayer.duration) : 0);
+            const params = new URLSearchParams({
+                action: "lyrics",
+                title: song.name || "",
+                artist: artistText,
+                duration: String(duration || 0),
+            });
+            return `${YOUTUBE_API_ENDPOINT}?${params.toString()}`;
+        }
         const signature = API.generateSignature();
         return `${API.baseUrl}?types=lyric&id=${song.lyric_id || song.id}&source=${song.source || "netease"}&s=${signature}`;
     },
 
     getPicUrl: (song) => {
+        if (isYouTubeSong(song)) {
+            return `${YOUTUBE_API_ENDPOINT}?action=pic&id=${encodeURIComponent(song.pic_id || song.id)}`;
+        }
         const signature = API.generateSignature();
         return `${API.baseUrl}?types=pic&id=${song.pic_id}&source=${song.source || "netease"}&size=300&s=${signature}`;
     }
@@ -922,6 +1064,8 @@ const state = {
     searchPage: savedLastSearchState?.page || 1,
     searchKeyword: savedLastSearchState?.keyword || "", // 确保这里有初始值
     searchSource: savedLastSearchState ? savedLastSearchState.source : savedSearchSource,
+    youtubeNextPageToken: null,
+    lastYouTubeSearchType: "search",
     hasMoreResults: typeof savedLastSearchState?.hasMore === "boolean" ? savedLastSearchState.hasMore : true,
     currentSong: savedCurrentSong,
     currentArtworkUrl: null,
@@ -958,7 +1102,129 @@ const state = {
     currentGradient: '',
     isMobileInlineLyricsOpen: false,
     selectedSearchResults: new Set(),
+    currentUser: null,
 };
+
+const ACTIVE_PROFILE_STORAGE_KEY = "wumusicActiveProfileId";
+let heartbeatIntervalId = null;
+
+function clearUserSyncedLocalCache() {
+    STORAGE_KEYS_TO_SYNC.forEach((key) => {
+        safeRemoveLocalStorage(key, { skipRemote: true });
+    });
+    state.playlistSongs = [];
+    state.favoriteSongs = [];
+    state.currentSong = null;
+    state.currentTrackIndex = -1;
+    state.currentFavoriteIndex = 0;
+    state.currentAudioUrl = null;
+    state.currentPlaybackTime = 0;
+    state.favoritePlaybackTime = 0;
+    state.searchResults = [];
+    if (typeof renderPlaylist === "function") renderPlaylist();
+    if (typeof renderFavorites === "function") renderFavorites();
+}
+
+function sendMusicHeartbeat(event = "visit", song = null) {
+    if (!state.currentUser || !state.currentUser.profileId) return;
+    const payload = { event };
+    if (song && typeof song === "object") {
+        const artistText = Array.isArray(song.artist) ? song.artist.join(", ") : (song.artist || "");
+        payload.song = {
+            id: String(song.id || ""),
+            name: String(song.name || ""),
+            artist: artistText,
+            source: String(song.source || "youtube"),
+        };
+    }
+    fetch("/api/user/heartbeat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(payload),
+    }).catch(() => {});
+}
+
+function renderAccountUI(session) {
+    const isLoggedIn = Boolean(session && session.profileId);
+    const isAdmin = Boolean(session && session.role === "super_admin");
+    const displayName = session?.name || session?.username || "用戶";
+    const usernameLabel = session?.username ? `@${session.username}` : "";
+
+    if (dom.headerUserBadge) {
+        dom.headerUserBadge.hidden = !isLoggedIn;
+        dom.headerUserBadge.textContent = displayName;
+        dom.headerUserBadge.title = usernameLabel ? `${displayName} (${usernameLabel})` : displayName;
+    }
+    if (dom.headerAdminBtn) {
+        dom.headerAdminBtn.hidden = !isAdmin;
+    }
+    if (dom.headerLogoutBtn) {
+        dom.headerLogoutBtn.hidden = !isLoggedIn;
+    }
+    if (dom.accountSettingsSection) {
+        dom.accountSettingsSection.hidden = !isLoggedIn;
+    }
+    if (dom.settingsUserName) {
+        dom.settingsUserName.textContent = usernameLabel ? `${displayName} (${usernameLabel})` : displayName;
+    }
+    if (dom.settingsUserMeta) {
+        const roleText = isAdmin ? "超級管理員" : (session?.role === "admin" ? "管理員" : "一般用戶");
+        dom.settingsUserMeta.textContent =
+            session?.mode === "managed"
+                ? `${roleText} · 與 WUvideo 共用帳號 · 歌單已雲端同步`
+                : `${roleText} · 單密碼模式`;
+    }
+    if (dom.settingsAdminBtn) {
+        dom.settingsAdminBtn.hidden = !isAdmin;
+    }
+}
+
+async function performLogout() {
+    try {
+        await fetch("/api/auth/session", { method: "DELETE", credentials: "include" });
+    } catch (_) {}
+    clearUserSyncedLocalCache();
+    safeRemoveLocalStorage(ACTIVE_PROFILE_STORAGE_KEY, { skipRemote: true });
+    window.location.href = "/login";
+}
+
+async function syncUserSessionBeforeStorage() {
+    try {
+        const res = await fetch("/api/auth/session", { credentials: "include", cache: "no-store" });
+        if (!res.ok) return null;
+        const data = await res.json().catch(() => null);
+        if (!data || !data.authenticated || !data.session) {
+            renderAccountUI(null);
+            return null;
+        }
+        const session = data.session;
+        state.currentUser = session;
+
+        // 切換不同帳號時清除前一位用戶的 localStorage，避免歌單混檔
+        const prevProfileId = safeGetLocalStorage(ACTIVE_PROFILE_STORAGE_KEY);
+        if (prevProfileId && prevProfileId !== session.profileId) {
+            debugLog(`偵測到帳號切換 (${prevProfileId} -> ${session.profileId})，重置本機快取`);
+            clearUserSyncedLocalCache();
+        }
+        safeSetLocalStorage(ACTIVE_PROFILE_STORAGE_KEY, session.profileId, { skipRemote: true });
+        renderAccountUI(session);
+
+        // 上報造訪心跳，並每 5 分鐘在前景時更新在線狀態
+        sendMusicHeartbeat("visit");
+        if (!heartbeatIntervalId) {
+            heartbeatIntervalId = window.setInterval(() => {
+                if (!document.hidden && state.currentUser) {
+                    sendMusicHeartbeat("ping");
+                }
+            }, 5 * 60 * 1000);
+        }
+        return session;
+    } catch (error) {
+        console.warn("檢查登入會話失敗", error);
+        return null;
+    }
+}
 
 let importSelectedMenuOutsideHandler = null;
 
@@ -1021,6 +1287,7 @@ saveFavoriteState();
 
 async function bootstrapPersistentStorage() {
     try {
+        await syncUserSessionBeforeStorage();
         const remoteKeys = Array.from(STORAGE_KEYS_TO_SYNC);
         const snapshot = await persistentStorage.getItems(remoteKeys);
         if (!snapshot || !snapshot.d1Available || !snapshot.data) {
@@ -1437,8 +1704,6 @@ bootstrapPersistentStorage();
     audio.addEventListener('seeked', updatePositionState);
 
     audio.addEventListener('ended', () => {
-        navigator.mediaSession.playbackState = 'paused';
-        updatePositionState();
         const refresh = () => {
             triggerMediaSessionMetadataRefresh();
             audio[MEDIA_SESSION_ENDED_FLAG] = false;
@@ -1471,6 +1736,8 @@ bootstrapPersistentStorage();
                 console.warn('自动播放下一首失败:', error);
             }
         }
+        navigator.mediaSession.playbackState = 'paused';
+        updatePositionState();
         refresh();
     });
 
@@ -3856,6 +4123,37 @@ function updateCurrentSongInfo(song, options = {}) {
     }
 
     // 加载封面
+    if (isYouTubeSong(song)) {
+        const ytThumb = getYouTubeArtworkUrl(song);
+        if (ytThumb) {
+            cancelDeferredPaletteUpdate();
+            dom.albumCover.classList.add("loading");
+            const absoluteImageUrl = toAbsoluteUrl(ytThumb);
+            if (state.currentSong === song) {
+                state.currentArtworkUrl = absoluteImageUrl;
+                if (typeof window.__SOLARA_UPDATE_MEDIA_METADATA === 'function') {
+                    window.__SOLARA_UPDATE_MEDIA_METADATA();
+                }
+            }
+            const img = new Image();
+            img.crossOrigin = "anonymous";
+            img.onload = () => {
+                if (state.currentSong !== song) return;
+                setAlbumCoverImage(ytThumb);
+                const shouldApplyImmediately = paletteCache.has(ytThumb) ||
+                    (state.currentPaletteImage === ytThumb && state.dynamicPalette);
+                scheduleDeferredPaletteUpdate(ytThumb, { immediate: shouldApplyImmediately });
+            };
+            img.onerror = () => {
+                if (state.currentSong !== song) return;
+                cancelDeferredPaletteUpdate();
+                showAlbumCoverPlaceholder();
+            };
+            img.src = ytThumb;
+            return Promise.resolve();
+        }
+    }
+
     if (song.pic_id) {
         cancelDeferredPaletteUpdate();
         dom.albumCover.classList.add("loading");
@@ -3922,7 +4220,9 @@ async function performSearch(isLiveSearch = false) {
         closeSourceMenu();
     }
 
-    const source = normalizeSource(state.searchSource);
+    // 貼上 YouTube 影片或播放清單連結時，自動切換至 YouTube 音源
+    const detectedYouTubeUrl = isYouTubeUrlInput(query);
+    const source = detectedYouTubeUrl ? "youtube" : normalizeSource(state.searchSource);
     state.searchSource = source;
     safeSetLocalStorage("searchSource", source);
     updateSourceLabel();
@@ -3933,6 +4233,8 @@ async function performSearch(isLiveSearch = false) {
         state.searchPage = 1;
         state.searchKeyword = query;
         state.searchSource = source;
+        state.youtubeNextPageToken = null;
+        state.lastYouTubeSearchType = "search";
         state.searchResults = [];
         state.hasMoreResults = true;
         state.renderedSearchCount = 0;
@@ -3966,7 +4268,11 @@ async function performSearch(isLiveSearch = false) {
             state.searchResults = [...state.searchResults, ...results];
         }
 
-        state.hasMoreResults = results.length === 20;
+        if (source === "youtube") {
+            state.hasMoreResults = Boolean(state.youtubeNextPageToken);
+        } else {
+            state.hasMoreResults = results.length === 20;
+        }
 
         // 显示搜索结果
         displaySearchResults(results, {
@@ -3976,8 +4282,16 @@ async function performSearch(isLiveSearch = false) {
         persistLastSearchState();
         debugLog(`搜索完成: 总共显示 ${state.searchResults.length} 个结果`);
 
-        // 如果没有结果，显示提示
-        if (state.searchResults.length === 0) {
+        // 貼上 YouTube 播放清單時，自動全選所有曲目方便一鍵匯入
+        if (source === "youtube" && state.lastYouTubeSearchType === "playlist" && state.searchResults.length > 0) {
+            ensureSelectedSearchResultsSet();
+            state.searchResults.forEach((_, idx) => {
+                state.selectedSearchResults.add(idx);
+                updateSearchResultSelectionUI(idx);
+            });
+            updateImportSelectedButton();
+            showNotification(`已讀取播放清單共 ${state.searchResults.length} 首，已全選，點「導入已選」即可加入`, "success");
+        } else if (state.searchResults.length === 0) {
             showNotification("未找到相关歌曲", "error");
         }
 
@@ -4020,7 +4334,7 @@ async function loadMoreResults() {
 
         if (results.length > 0) {
             state.searchResults = [...state.searchResults, ...results];
-            state.hasMoreResults = results.length === 20;
+            state.hasMoreResults = source === "youtube" ? Boolean(state.youtubeNextPageToken) : results.length === 20;
             displaySearchResults(results, {
                 totalCount: state.searchResults.length,
             });
@@ -4665,9 +4979,41 @@ function sanitizeImportedSong(rawSong) {
 
 function extractPlaylistItems(payload) {
     if (Array.isArray(payload)) {
+        // 相容 music-box 陣列式歌單備份：[{ name, tracks: [{ id, title, channel }] }]
+        if (payload.length > 0 && payload[0] && Array.isArray(payload[0].tracks)) {
+            return payload.flatMap((pl) =>
+                (Array.isArray(pl.tracks) ? pl.tracks : []).map((t) => ({
+                    id: t.id,
+                    name: t.title || t.name || t.id,
+                    artist: t.channel || t.artist || "YouTube",
+                    album: pl.name || "YouTube",
+                    source: "youtube",
+                    pic_id: t.id,
+                    url_id: t.id,
+                    lyric_id: t.id,
+                    thumbnail: getYouTubeArtworkUrl({ id: t.id }),
+                }))
+            );
+        }
         return payload;
     }
     if (payload && typeof payload === "object") {
+        // 相容 Coolkidlab-Yin/music-box 匯出格式：{ app: "music-box", playlists: [{ name, tracks }] }
+        if (Array.isArray(payload.playlists)) {
+            return payload.playlists.flatMap((pl) =>
+                (Array.isArray(pl?.tracks) ? pl.tracks : []).map((t) => ({
+                    id: t.id,
+                    name: t.title || t.name || t.id,
+                    artist: t.channel || t.artist || "YouTube",
+                    album: pl.name || "YouTube",
+                    source: "youtube",
+                    pic_id: t.id,
+                    url_id: t.id,
+                    lyric_id: t.id,
+                    thumbnail: getYouTubeArtworkUrl({ id: t.id }),
+                }))
+            );
+        }
         const possibleKeys = ["items", "songs", "playlist", "tracks", "data"];
         for (const key of possibleKeys) {
             if (Array.isArray(payload[key])) {
@@ -5584,6 +5930,93 @@ async function playSong(song, options = {}) {
         updateCurrentSongInfo(song, { loadArtwork: false });
 
         const quality = state.playbackQuality || '320';
+
+        // ── YouTube 快速同步串流路徑（專為手機鎖屏背景自動切歌優化）──────────
+        // 不先 await 額外 JSON 請求，直接同步指定 <audio src="/api/youtube?action=stream&..."> 並立即 play()，
+        // 避免 iOS Safari 在鎖屏狀態下因非同步延遲而中斷背景音訊會話。
+        if (isYouTubeSong(song)) {
+            const streamUrl = buildYouTubeStreamUrl(song.id, quality, { nocache: isRetry });
+            debugLog(`YouTube 音訊串流 URL: ${streamUrl}`);
+
+            state.currentSong = song;
+            state.currentAudioUrl = streamUrl;
+            const ytThumb = getYouTubeArtworkUrl(song);
+            if (ytThumb) {
+                state.currentArtworkUrl = toAbsoluteUrl(ytThumb);
+            }
+
+            if (state.currentList === "favorite") {
+                if (!preserveProgress) {
+                    state.favoritePlaybackTime = 0;
+                    state.favoriteLastSavedPlaybackTime = 0;
+                    safeSetLocalStorage('favoritePlaybackTime', '0');
+                } else if (startTime > 0) {
+                    state.favoritePlaybackTime = startTime;
+                    state.favoriteLastSavedPlaybackTime = startTime;
+                }
+            } else {
+                if (!preserveProgress) {
+                    state.currentPlaybackTime = 0;
+                    state.lastSavedPlaybackTime = 0;
+                    safeSetLocalStorage('currentPlaybackTime', '0');
+                } else if (startTime > 0) {
+                    state.currentPlaybackTime = startTime;
+                    state.lastSavedPlaybackTime = startTime;
+                }
+            }
+
+            state.pendingSeekTime = startTime > 0 ? startTime : null;
+
+            dom.audioPlayer.src = streamUrl;
+            if (state.pendingSeekTime != null) {
+                const seekTarget = state.pendingSeekTime;
+                dom.audioPlayer.addEventListener('loadedmetadata', () => {
+                    if (state.currentSong === song && state.pendingSeekTime != null) {
+                        setAudioCurrentTime(seekTarget);
+                        state.pendingSeekTime = null;
+                    }
+                }, { once: true });
+            }
+
+            if (typeof window.__SOLARA_UPDATE_MEDIA_METADATA === 'function') {
+                window.__SOLARA_UPDATE_MEDIA_METADATA();
+            }
+
+            let playPromise = null;
+            if (autoplay) {
+                playPromise = dom.audioPlayer.play();
+                if (playPromise && typeof playPromise.catch === 'function') {
+                    playPromise.catch(async (error) => {
+                        if (error && error.name === 'AbortError') {
+                            return; // 使用者快速切下一首造成的正常中斷
+                        }
+                        console.error('YouTube 播放失败:', error);
+                        if (!isRetry && state.currentSong === song) {
+                            debugLog('YouTube 串流遇到錯誤，強制刷新節點重試...');
+                            try {
+                                await playSong(song, { ...options, isRetry: true });
+                            } catch (_) {
+                                showNotification('YouTube 音訊節點暫時無法載入此曲，請重試或在設置中配置備援節點', 'error');
+                            }
+                        } else if (state.currentSong === song) {
+                            showNotification('YouTube 音訊節點暫時無法載入此曲，請重試或在設置中配置備援節點', 'error');
+                        }
+                    });
+                }
+            } else {
+                dom.audioPlayer.load();
+                dom.audioPlayer.pause();
+                updatePlayPauseButton();
+            }
+
+            scheduleDeferredSongAssets(song, playPromise);
+            if (autoplay) {
+                sendMusicHeartbeat("play", song);
+            }
+            debugLog(`開始播放 YouTube: ${song.name} @${quality}`);
+            return;
+        }
+
         let audioUrl = API.getSongUrl(song, quality);
         if (isRetry) {
             audioUrl += '&nocache=true';
@@ -5708,6 +6141,9 @@ async function playSong(song, options = {}) {
         }
 
         scheduleDeferredSongAssets(song, playPromise);
+        if (autoplay) {
+            sendMusicHeartbeat("play", song);
+        }
 
         debugLog(`开始播放: ${song.name} @${quality}`);
 
@@ -6106,9 +6542,38 @@ async function loadLyrics(song) {
 
         if (lyricData && lyricData.lyric) {
             parseLyrics(lyricData.lyric);
-            dom.lyrics.classList.remove("empty");
-            dom.lyrics.dataset.placeholder = "default";
-            debugLog(`歌词加载成功: ${state.lyricsData.length} 行`);
+            if (state.lyricsData.length > 0) {
+                dom.lyrics.classList.remove("empty");
+                dom.lyrics.dataset.placeholder = "default";
+                debugLog(`歌词加载成功: ${state.lyricsData.length} 行`);
+            } else {
+                // 純文字無時間軸歌詞（如 LRCLIB plainLyrics）
+                const plainLines = String(lyricData.lyric)
+                    .split('\n')
+                    .map((line) => line.trim())
+                    .filter(Boolean);
+                if (plainLines.length > 0) {
+                    const escapeHtml = (str) => str
+                        .replace(/&/g, "&amp;")
+                        .replace(/</g, "&lt;")
+                        .replace(/>/g, "&gt;")
+                        .replace(/"/g, "&quot;");
+                    setLyricsContentHtml(
+                        plainLines.map((line) => `<div class="plain-lyric-line">${escapeHtml(line)}</div>`).join("")
+                    );
+                    dom.lyrics.classList.remove("empty");
+                    dom.lyrics.dataset.placeholder = "default";
+                    state.lyricsData = [];
+                    state.currentLyricLine = -1;
+                    debugLog(`純文字歌詞載入成功: ${plainLines.length} 行`);
+                } else {
+                    setLyricsContentHtml("<div>暂无歌词</div>");
+                    dom.lyrics.classList.add("empty");
+                    dom.lyrics.dataset.placeholder = "message";
+                    state.lyricsData = [];
+                    state.currentLyricLine = -1;
+                }
+            }
         } else {
             setLyricsContentHtml("<div>暂无歌词</div>");
             dom.lyrics.classList.add("empty");
@@ -6128,28 +6593,32 @@ async function loadLyrics(song) {
     }
 }
 
-// 修复：解析歌词
+// 修复：解析歌词（相容單／雙位數分鐘、多時間戳與 LRCLIB 標準 LRC）
 function parseLyrics(lyricText) {
-    const lines = lyricText.split('\n');
+    const lines = String(lyricText || "").split('\n');
     const lyrics = [];
+    const stampRegex = /\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]/g;
 
     lines.forEach(line => {
-        const match = line.match(/\[(\d{2}):(\d{2})\.(\d{2,3})\](.*)/);
-        if (match) {
-            const minutes = parseInt(match[1]);
-            const seconds = parseInt(match[2]);
-            const milliseconds = parseInt(match[3].padEnd(3, '0'));
-            const time = minutes * 60 + seconds + milliseconds / 1000;
-            const text = match[4].trim();
+        const matches = Array.from(line.matchAll(stampRegex));
+        if (matches.length === 0) return;
+        const text = line.replace(stampRegex, "").trim();
+        if (!text) return;
 
-            if (text) {
-                lyrics.push({ time, text });
-            }
-        }
+        matches.forEach(match => {
+            const minutes = parseInt(match[1], 10);
+            const seconds = parseInt(match[2], 10);
+            const msPart = (match[3] || "0").padEnd(3, '0').slice(0, 3);
+            const milliseconds = parseInt(msPart, 10);
+            const time = minutes * 60 + seconds + milliseconds / 1000;
+            lyrics.push({ time, text });
+        });
     });
 
     state.lyricsData = lyrics.sort((a, b) => a.time - b.time);
-    displayLyrics();
+    if (state.lyricsData.length > 0) {
+        displayLyrics();
+    }
     debugLog(`解析歌词完成: ${state.lyricsData.length} 行`);
 }
 
@@ -6292,6 +6761,24 @@ async function downloadSong(song, quality = "320") {
     try {
         showNotification("正在准备下载...");
 
+        if (isYouTubeSong(song)) {
+            const artistText = Array.isArray(song.artist) ? song.artist.join(", ") : (song.artist || "YouTube");
+            const baseFilename = `${song.name || song.id} - ${artistText}`;
+            const downloadUrl = buildYouTubeStreamUrl(song.id, quality, {
+                download: true,
+                filename: baseFilename,
+            });
+            const link = document.createElement("a");
+            link.href = downloadUrl;
+            link.download = `${baseFilename}.m4a`;
+            link.target = "_blank";
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showNotification("下载已开始", "success");
+            return;
+        }
+
         const audioUrl = API.getSongUrl(song, quality);
         const audioData = await API.fetchJson(audioUrl);
 
@@ -6417,6 +6904,15 @@ function initSettings() {
     if (openBtn) {
         openBtn.addEventListener("click", openSettingsModal);
     }
+    if (dom.mobileSettingsToggle) {
+        dom.mobileSettingsToggle.addEventListener("click", openSettingsModal);
+    }
+    if (dom.headerLogoutBtn) {
+        dom.headerLogoutBtn.addEventListener("click", performLogout);
+    }
+    if (dom.settingsLogoutBtn) {
+        dom.settingsLogoutBtn.addEventListener("click", performLogout);
+    }
     if (dom.settingsModal) {
         dom.settingsModal.addEventListener("click", (e) => {
             if (e.target === dom.settingsModal) closeSettingsModal();
@@ -6439,6 +6935,12 @@ function renderGenreList() {
 }
 
 function openSettingsModal() {
+    if (dom.youtubeApiKeyInput) {
+        dom.youtubeApiKeyInput.value = getYouTubeApiKey();
+    }
+    if (dom.youtubeInstancesInput) {
+        dom.youtubeInstancesInput.value = getYouTubeCustomInstances();
+    }
     if (dom.settingsModal) {
         dom.settingsModal.classList.add("show");
         dom.settingsModal.setAttribute("aria-hidden", "false");
@@ -6458,6 +6960,16 @@ async function saveSettings() {
     if (selectedGenres.length === 0) {
         showNotification("请至少选择一个风格", "warning");
         return;
+    }
+
+    // 保存 YouTube 進階設定（僅存於本機瀏覽器 localStorage，不同步至雲端以保護金鑰）
+    if (dom.youtubeApiKeyInput) {
+        const apiKey = dom.youtubeApiKeyInput.value.trim();
+        safeSetLocalStorage(YOUTUBE_API_KEY_STORAGE, apiKey, { skipRemote: true });
+    }
+    if (dom.youtubeInstancesInput) {
+        const instances = dom.youtubeInstancesInput.value.trim();
+        safeSetLocalStorage(YOUTUBE_INSTANCES_STORAGE, instances, { skipRemote: true });
     }
 
     state.radarSettings = {

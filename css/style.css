@@ -2299,6 +2299,12 @@ input[type="range"]:active::-moz-range-thumb {
     flex: 1;
 }
 
+.settings-section + .settings-section {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border-color);
+}
+
 .settings-section h3 {
     margin: 0 0 8px 0;
     font-size: 1.1rem;
@@ -2308,7 +2314,145 @@ input[type="range"]:active::-moz-range-thumb {
 .settings-hint {
     font-size: 0.9rem;
     color: var(--text-secondary-color);
-    margin-bottom: 20px;
+    margin-bottom: 16px;
+    line-height: 1.5;
+}
+
+.settings-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.settings-field:last-child {
+    margin-bottom: 0;
+}
+
+.settings-label {
+    font-size: 0.92rem;
+    font-weight: 500;
+    color: var(--text-color);
+}
+
+.settings-input,
+.settings-textarea {
+    width: 100%;
+    padding: 10px 14px;
+    background: var(--component-bg);
+    color: var(--text-color);
+    border: 1.5px solid var(--border-color);
+    border-radius: 12px;
+    font-size: 0.92rem;
+    font-family: inherit;
+    box-sizing: border-box;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.settings-textarea {
+    resize: vertical;
+    min-height: 76px;
+    line-height: 1.45;
+}
+
+.settings-input:focus,
+.settings-textarea:focus {
+    outline: none;
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 3px rgba(26, 188, 156, 0.16);
+}
+
+.header-right-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.header-user-badge {
+    font-size: 0.84rem;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--component-bg);
+    border: 1px solid var(--border-color);
+    color: var(--text-color);
+    max-width: 150px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.header-user-badge[hidden],
+#headerAdminBtn[hidden],
+#headerLogoutBtn[hidden],
+#accountSettingsSection[hidden],
+#settingsAdminBtn[hidden] {
+    display: none !important;
+}
+
+.account-summary-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: var(--component-bg);
+    border: 1px solid var(--border-color);
+}
+
+.account-summary-name {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-color);
+}
+
+.account-summary-meta {
+    font-size: 0.82rem;
+    color: var(--text-secondary-color);
+    margin-top: 3px;
+}
+
+.account-summary-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.account-action-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: 11px;
+    border: 1px solid var(--border-color);
+    background: var(--container-bg);
+    color: var(--text-color);
+    font-size: 0.86rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.account-action-btn--primary {
+    background: var(--primary-color);
+    border-color: transparent;
+    color: #ffffff;
+}
+
+.account-action-btn--primary:hover {
+    background: var(--primary-color-dark);
+}
+
+.account-action-btn--danger {
+    color: #ef4444;
+    border-color: rgba(239, 68, 68, 0.35);
+}
+
+.account-action-btn--danger:hover {
+    background: rgba(239, 68, 68, 0.12);
 }
 
 .genre-grid {

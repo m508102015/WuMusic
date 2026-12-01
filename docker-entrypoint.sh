@@ -19,9 +19,21 @@ echo "Configuring environment variables for wrangler..."
 
 # 登录密码（_middleware.ts 读取 env.PASSWORD）
 write_var "PASSWORD" "$PASSWORD"
+write_var "ADMIN_PASSWORD" "$ADMIN_PASSWORD"
+write_var "ACCESS_PASSWORD" "$ACCESS_PASSWORD"
+
+# 与 WUvideo 共用账号与云端同步（Upstash Redis + AUTH_SECRET）
+write_var "UPSTASH_REDIS_REST_URL" "$UPSTASH_REDIS_REST_URL"
+write_var "UPSTASH_REDIS_REST_TOKEN" "$UPSTASH_REDIS_REST_TOKEN"
+write_var "AUTH_SECRET" "$AUTH_SECRET"
+write_var "SUPER_ADMIN_USERNAMES" "$SUPER_ADMIN_USERNAMES"
 
 # 音乐 API 地址（functions/proxy.ts 读取 env.API_BASE_URL，未配置时 fallback 到默认节点）
 write_var "API_BASE_URL" "$API_BASE_URL"
+
+# YouTube 可选配置（functions/api/youtube.ts 读取）
+write_var "YOUTUBE_API_KEY" "$YOUTUBE_API_KEY"
+write_var "YT_INSTANCES" "$YT_INSTANCES"
 
 # i18n 语言设置（_middleware.ts 读取 env.language / env.LANGUAGE）
 # 支持两种写法：language=ENG 或 LANGUAGE=ENG

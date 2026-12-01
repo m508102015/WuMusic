@@ -4,7 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>WuMusic</title>
+    <meta name="theme-color" content="#080a18">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="WuMusic">
+    <link rel="manifest" href="/manifest.json">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
     <link rel="shortcut icon" href="/favicon.png">
@@ -112,6 +117,9 @@
             </button>
             <div class="mobile-toolbar__title" id="mobileToolbarTitle">WuMusic</div>
             <div class="mobile-toolbar__actions">
+                <button class="mobile-toolbar__button" id="mobileSettingsToggle" type="button" aria-label="帳號與設置">
+                    <i class="fas fa-user-gear" aria-hidden="true"></i>
+                </button>
                 <button class="mobile-toolbar__button" id="mobileSearchToggle" type="button" aria-label="打開搜尋">
                     <i class="fas fa-search" aria-hidden="true"></i>
                 </button>
@@ -126,7 +134,14 @@
                     <i class="fas fa-moon theme-icon theme-icon--moon" aria-hidden="true"></i>
                 </button>
             </div>
-            <div class="theme-switch-wrapper">
+            <div class="theme-switch-wrapper header-right-controls">
+                <span id="headerUserBadge" class="header-user-badge" hidden></span>
+                <a id="headerAdminBtn" href="/admin" class="theme-toggle-button" aria-label="管理員監控後台" title="管理員監控後台" hidden>
+                    <i class="fas fa-shield-halved" aria-hidden="true"></i>
+                </a>
+                <button id="headerLogoutBtn" class="theme-toggle-button" type="button" aria-label="登出帳號" title="登出帳號" hidden>
+                    <i class="fas fa-right-from-bracket" aria-hidden="true"></i>
+                </button>
                 <button id="openSettingsBtn" class="theme-toggle-button" type="button" aria-label="設置" title="設置（或雙擊Logo）">
                     <i class="fas fa-cog" aria-hidden="true"></i>
                 </button>
@@ -144,11 +159,11 @@
                 <div class="search-bar-unified">
                     <div class="search-input-wrapper">
                         <i class="fas fa-search search-icon"></i>
-                        <input type="text" id="searchInput" class="search-input" placeholder="搜尋歌手或歌曲或專輯...">
+                        <input type="text" id="searchInput" class="search-input" placeholder="搜尋歌手、歌曲，或貼上 YouTube 影片／播放清單連結...">
                     </div>
                     <div class="source-select-wrapper" id="sourceSelectWrapper">
                         <button id="sourceSelectButton" class="source-select-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
-                            <span id="sourceSelectLabel">网易云</span>
+                            <span id="sourceSelectLabel">YouTube</span>
                             <i class="fas fa-chevron-down caret-icon" aria-hidden="true"></i>
                         </button>
                         <div id="sourceMenu" class="source-menu" role="listbox" aria-labelledby="sourceSelectButton"></div>
@@ -504,7 +519,7 @@
 
     <div class="mobile-overlay-scrim" id="mobileOverlayScrim"></div>
 
-    <audio id="audioPlayer" preload="metadata" playsinline></audio>
+    <audio id="audioPlayer" preload="auto" playsinline x-webkit-airplay="allow"></audio>
 
 <!-- 设置模态框 -->
 <div id="settingsModal" class="modal-overlay" aria-hidden="true">
@@ -516,6 +531,48 @@
             </button>
         </div>
         <div class="modal-body">
+            <section class="settings-section" id="accountSettingsSection" hidden>
+                <h3>帳號與雲端同步</h3>
+                <div class="account-summary-card">
+                    <div class="account-summary-info">
+                        <div class="account-summary-name" id="settingsUserName">-</div>
+                        <div class="account-summary-meta" id="settingsUserMeta">雲端歌單跨裝置自動同步中</div>
+                    </div>
+                    <div class="account-summary-actions">
+                        <a href="/admin" id="settingsAdminBtn" class="account-action-btn account-action-btn--primary" hidden>
+                            <i class="fas fa-shield-halved" aria-hidden="true"></i>
+                            <span>管理後台</span>
+                        </a>
+                        <button type="button" id="settingsLogoutBtn" class="account-action-btn account-action-btn--danger">
+                            <i class="fas fa-right-from-bracket" aria-hidden="true"></i>
+                            <span>登出</span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+            <section class="settings-section">
+                <h3>YouTube 音源設定</h3>
+                <p class="settings-hint">不填也能直接搜尋與貼上 YouTube 連結；以下進階設定僅儲存在此瀏覽器，不會外洩至雲端。</p>
+                <div class="settings-field">
+                    <label for="youtubeApiKeyInput" class="settings-label">YouTube Data API Key（選填）</label>
+                    <input
+                        type="password"
+                        id="youtubeApiKeyInput"
+                        class="settings-input"
+                        placeholder="AIzaSy...（有填優先使用官方 API 搜尋與匯入大型播放清單）"
+                        autocomplete="off"
+                    >
+                </div>
+                <div class="settings-field">
+                    <label for="youtubeInstancesInput" class="settings-label">自訂 YouTube 音訊備援節點（選填）</label>
+                    <textarea
+                        id="youtubeInstancesInput"
+                        class="settings-textarea"
+                        rows="3"
+                        placeholder="每行一個自建或公開 Piped / Invidious 網址（例如 https://pipedapi.kavin.rocks），或含 {id} 的音訊代理網址；留空將自動使用內建多層備援。"
+                    ></textarea>
+                </div>
+            </section>
             <section class="settings-section">
                 <h3>探索雷達風格</h3>
                 <p class="settings-hint">選擇你喜歡的風格。</p>

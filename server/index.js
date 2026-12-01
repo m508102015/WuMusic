@@ -23,6 +23,7 @@ const createLoginRouter     = require('./routes/login');
 const createStorageRouter   = require('./routes/storage');
 const createProxyRouter     = require('./routes/proxy');
 const createPaletteRouter   = require('./routes/palette');
+const createYouTubeRouter   = require('./routes/youtube');
 
 const PORT     = parseInt(process.env.PORT  || '8787', 10);
 const HOST     = process.env.HOST || '0.0.0.0';
@@ -50,6 +51,7 @@ app.use(createAuthMiddleware(PASSWORD));
 
 // ─── 受保护的 API 路由 ──────────────────────────────────────────────────────────
 app.use('/api/storage', createStorageRouter());
+app.use('/api/youtube', createYouTubeRouter());
 app.use('/proxy',       createProxyRouter());
 app.use('/palette',     createPaletteRouter());
 
@@ -62,6 +64,10 @@ app.use(express.static(ROOT_DIR, {
 // ─── 主页（index.html，需要已通过认证中间件）──────────────────────────────────
 app.get('/', (req, res) => {
   res.sendFile(path.join(ROOT_DIR, 'index.html'));
+});
+
+app.get('/admin', (req, res) => {
+  res.sendFile(path.join(ROOT_DIR, 'admin.html'));
 });
 
 // ─── 404 兜底 ──────────────────────────────────────────────────────────────────

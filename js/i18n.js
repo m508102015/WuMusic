@@ -1,10 +1,15 @@
 (function () {
     const translations = {
         // common
+        "YouTube": "YouTube",
         "网易云音乐": "Netease Music",
         "酷我音乐": "Kuwo Music",
         "JOOX音乐": "JOOX Music",
         "哔哩哔哩": "Bilibili",
+        "YouTube 音源設定": "YouTube Source Settings",
+        "YouTube Data API Key（選填）": "YouTube Data API Key (Optional)",
+        "自訂 YouTube 音訊備援節點（選填）": "Custom YouTube Audio Instances (Optional)",
+        "搜尋歌手、歌曲，或貼上 YouTube 影片／播放清單連結...": "Search songs, artists, or paste a YouTube video / playlist URL...",
         "极高音质": "High Quality",
         "标准音质": "Standard Quality",
         "高品音质": "High Quality",
