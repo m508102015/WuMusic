@@ -2455,6 +2455,55 @@ input[type="range"]:active::-moz-range-thumb {
     background: rgba(239, 68, 68, 0.12);
 }
 
+.mobile-turntable__platter {
+    position: relative;
+}
+
+.yt-fallback-overlay {
+    position: absolute;
+    inset: 0;
+    border-radius: 20px;
+    overflow: hidden;
+    background: #000000;
+    z-index: 6;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+}
+
+.yt-fallback-overlay[hidden] {
+    display: none !important;
+}
+
+.yt-fallback-mount,
+.yt-fallback-mount iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+}
+
+.yt-fallback-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.72);
+    color: #ffffff;
+    font-size: 0.72rem;
+    font-weight: 600;
+    pointer-events: none;
+    backdrop-filter: blur(6px);
+}
+
+.yt-fallback-badge i {
+    color: #ff4d4f;
+}
+
 .genre-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));

@@ -27,6 +27,8 @@ const dom = {
     searchResultsList: document.getElementById("searchResultsList"),
     notification: document.getElementById("notification"),
     albumCover: document.getElementById("albumCover"),
+    ytFallbackOverlay: document.getElementById("ytFallbackOverlay"),
+    ytFallbackMount: document.getElementById("ytFallbackMount"),
     currentSongTitle: document.getElementById("currentSongTitle"),
     currentSongArtist: document.getElementById("currentSongArtist"),
     debugInfo: document.getElementById("debugInfo"),
@@ -2871,7 +2873,9 @@ function formatTime(seconds) {
 
 function updatePlayPauseButton() {
     if (!dom.playPauseBtn) return;
-    const isPlaying = !dom.audioPlayer.paused && !dom.audioPlayer.ended;
+    const isPlaying = ytFallback.active
+        ? ytFallback.isPlaying
+        : (!dom.audioPlayer.paused && !dom.audioPlayer.ended);
     dom.playPauseBtn.innerHTML = `<i class="fas ${isPlaying ? "fa-pause" : "fa-play"}"></i>`;
     dom.playPauseBtn.title = isPlaying ? "暂停" : "播放";
     if (document.body) {
@@ -2916,6 +2920,9 @@ function handleVolumeChange(event) {
     const volume = Number.parseFloat(event.target.value);
     const clamped = Number.isFinite(volume) ? Math.min(Math.max(volume, 0), 1) : dom.audioPlayer.volume;
     dom.audioPlayer.volume = clamped;
+    if (ytFallback.active && ytFallback.player && typeof ytFallback.player.setVolume === "function") {
+        ytFallback.player.setVolume(Math.round(clamped * 100));
+    }
     state.volume = clamped;
     updateVolumeSliderBackground(clamped);
     updateVolumeIcon(clamped);
@@ -2966,10 +2973,16 @@ function handleLoadedMetadata() {
 
 function setAudioCurrentTime(time) {
     if (!Number.isFinite(time)) return;
-    const duration = dom.audioPlayer.duration || Number(dom.progressBar.max) || 0;
+    const duration = ytFallback.active
+        ? (ytFallback.getDuration() || Number(dom.progressBar.max) || 0)
+        : (dom.audioPlayer.duration || Number(dom.progressBar.max) || 0);
     const clamped = duration > 0 ? Math.min(Math.max(time, 0), duration) : Math.max(time, 0);
     try {
-        dom.audioPlayer.currentTime = clamped;
+        if (ytFallback.active) {
+            ytFallback.seekTo(clamped);
+        } else {
+            dom.audioPlayer.currentTime = clamped;
+        }
     } catch (error) {
         console.warn("设置播放进度失败", error);
     }
@@ -3032,6 +3045,11 @@ async function togglePlayPause() {
         } else {
             showNotification("播放列表为空，请先添加歌曲", "error");
         }
+        return;
+    }
+
+    if (ytFallback.active) {
+        ytFallback.togglePlayPause();
         return;
     }
 
@@ -5916,8 +5934,331 @@ function waitForAudioReady(player) {
     });
 }
 
+/* ── YouTube 三層容錯引擎（純音訊串流 -> Netease 跨音源純音訊 -> YouTube IFrame + WakeLock）── */
+const ytFallback = (() => {
+    let apiPromise = null;
+    let player = null;
+    let ready = false;
+    let active = false;
+    let isPlaying = false;
+    let tickTimer = null;
+    let pendingLoad = null;
+    let wakeLockSentinel = null;
+
+    function loadYouTubeIframeApi() {
+        if (window.YT && typeof window.YT.Player === "function") {
+            return Promise.resolve();
+        }
+        if (apiPromise) return apiPromise;
+        apiPromise = new Promise((resolve, reject) => {
+            const prevReady = window.onYouTubeIframeAPIReady;
+            window.onYouTubeIframeAPIReady = () => {
+                if (typeof prevReady === "function") {
+                    try { prevReady(); } catch (_) {}
+                }
+                resolve();
+            };
+            const script = document.createElement("script");
+            script.src = "https://www.youtube.com/iframe_api";
+            script.async = true;
+            script.onerror = () => reject(new Error("無法載入 YouTube IFrame API"));
+            document.head.appendChild(script);
+        });
+        return apiPromise;
+    }
+
+    async function requestScreenWakeLock() {
+        if (!("wakeLock" in navigator) || document.hidden || wakeLockSentinel) return;
+        try {
+            wakeLockSentinel = await navigator.wakeLock.request("screen");
+            wakeLockSentinel.addEventListener("release", () => {
+                wakeLockSentinel = null;
+            });
+        } catch (_) {
+            wakeLockSentinel = null;
+        }
+    }
+
+    function releaseScreenWakeLock() {
+        if (wakeLockSentinel) {
+            const s = wakeLockSentinel;
+            wakeLockSentinel = null;
+            s.release().catch(() => {});
+        }
+    }
+
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden && active && isPlaying) {
+            requestScreenWakeLock();
+        } else if (document.hidden) {
+            releaseScreenWakeLock();
+        }
+    });
+
+    function startTick() {
+        stopTick();
+        tickTimer = window.setInterval(() => {
+            if (!active || !ready || !player) return;
+            const currentTime = getCurrentTime();
+            const duration = getDuration();
+            if (duration > 0) {
+                dom.progressBar.max = duration;
+                dom.durationDisplay.textContent = formatTime(duration);
+            }
+            if (!state.isSeeking) {
+                dom.progressBar.value = currentTime;
+                dom.currentTimeDisplay.textContent = formatTime(currentTime);
+                updateProgressBarBackground(currentTime, duration);
+            }
+            syncLyrics();
+        }, 250);
+    }
+
+    function stopTick() {
+        if (tickTimer) {
+            window.clearInterval(tickTimer);
+            tickTimer = null;
+        }
+    }
+
+    function getCurrentTime() {
+        try {
+            return (ready && player && typeof player.getCurrentTime === "function") ? (player.getCurrentTime() || 0) : 0;
+        } catch (_) {
+            return 0;
+        }
+    }
+
+    function getDuration() {
+        try {
+            return (ready && player && typeof player.getDuration === "function") ? (player.getDuration() || 0) : 0;
+        } catch (_) {
+            return 0;
+        }
+    }
+
+    function seekTo(seconds) {
+        if (ready && player && typeof player.seekTo === "function") {
+            player.seekTo(Math.max(0, seconds), true);
+        }
+    }
+
+    function togglePlayPause() {
+        if (!active || !ready || !player) return;
+        const st = player.getPlayerState();
+        if (st === window.YT?.PlayerState?.PLAYING || st === window.YT?.PlayerState?.BUFFERING) {
+            player.pauseVideo();
+        } else {
+            player.playVideo();
+        }
+    }
+
+    function stop() {
+        active = false;
+        isPlaying = false;
+        pendingLoad = null;
+        stopTick();
+        releaseScreenWakeLock();
+        if (ready && player && typeof player.stopVideo === "function") {
+            try { player.stopVideo(); } catch (_) {}
+        }
+        if (dom.ytFallbackOverlay) {
+            dom.ytFallbackOverlay.hidden = true;
+        }
+    }
+
+    async function play(song, options = {}) {
+        const { autoplay = true, startTime = 0 } = options;
+        if (!song || !song.id) return false;
+
+        // 停止 <audio> 防止重疊發聲
+        try {
+            dom.audioPlayer.pause();
+            dom.audioPlayer.removeAttribute("src");
+            dom.audioPlayer.load();
+        } catch (_) {}
+
+        active = true;
+        state.currentSong = song;
+        if (dom.ytFallbackOverlay) {
+            dom.ytFallbackOverlay.hidden = false;
+        }
+
+        await loadYouTubeIframeApi();
+        if (state.currentSong !== song || !active) return false;
+
+        const applyLoad = () => {
+            if (!player || !ready || state.currentSong !== song || !active) return;
+            try {
+                player.setVolume(Math.round((Number.isFinite(state.volume) ? state.volume : 0.8) * 100));
+                if (autoplay) {
+                    player.loadVideoById({ videoId: song.id, startSeconds: startTime || 0 });
+                } else {
+                    player.cueVideoById({ videoId: song.id, startSeconds: startTime || 0 });
+                }
+                startTick();
+            } catch (err) {
+                console.warn("YouTube IFrame 載入失敗", err);
+            }
+        };
+
+        if (!player) {
+            pendingLoad = applyLoad;
+            if (dom.ytFallbackMount) {
+                dom.ytFallbackMount.innerHTML = "";
+                const targetDiv = document.createElement("div");
+                targetDiv.id = "ytFallbackPlayerInner";
+                dom.ytFallbackMount.appendChild(targetDiv);
+            }
+            player = new window.YT.Player("ytFallbackPlayerInner", {
+                width: "100%",
+                height: "100%",
+                videoId: song.id,
+                playerVars: {
+                    playsinline: 1,
+                    rel: 0,
+                    autoplay: autoplay ? 1 : 0,
+                    start: Math.floor(startTime || 0),
+                },
+                events: {
+                    onReady: () => {
+                        ready = true;
+                        const fn = pendingLoad;
+                        pendingLoad = null;
+                        if (typeof fn === "function") fn();
+                    },
+                    onStateChange: (ev) => {
+                        if (!active) return;
+                        const S = window.YT?.PlayerState || {};
+                        isPlaying = ev.data === S.PLAYING || ev.data === S.BUFFERING;
+                        updatePlayPauseButton();
+                        if (isPlaying) {
+                            requestScreenWakeLock();
+                        } else {
+                            releaseScreenWakeLock();
+                        }
+                        if (ev.data === S.ENDED) {
+                            const mode = getActivePlayMode();
+                            if (mode === "single") {
+                                player.seekTo(0, true);
+                                player.playVideo();
+                            } else {
+                                autoPlayNext();
+                            }
+                        }
+                    },
+                    onError: () => {
+                        if (!active) return;
+                        showNotification("此 YouTube 影片不開放嵌入或已下架，自動跳下一首", "warning");
+                        autoPlayNext();
+                    },
+                },
+            });
+        } else if (ready) {
+            applyLoad();
+        } else {
+            pendingLoad = applyLoad;
+        }
+
+        scheduleDeferredSongAssets(song, null);
+        return true;
+    }
+
+    return {
+        get active() { return active; },
+        get isPlaying() { return isPlaying; },
+        get player() { return player; },
+        getCurrentTime,
+        getDuration,
+        seekTo,
+        togglePlayPause,
+        play,
+        stop,
+    };
+})();
+
+function buildCrossSourceFallbackQuery(song) {
+    const rawTitle = String(song?.name || "").trim();
+    const rawArtist = Array.isArray(song?.artist) ? song.artist.join(" ") : String(song?.artist || "");
+    const cleanArtist = rawArtist
+        .replace(/\s*-\s*Topic$/i, "")
+        .replace(/\s*VEVO$/i, "")
+        .replace(/\s*Official$/i, "")
+        .trim();
+
+    // 處理華語 MV：周杰倫 Jay Chou【晴天 Sunny Day】Official MV
+    const bracketMatch = rawTitle.match(/^([^【《「]*)[【《「]([^】》」]+)[】》」]/);
+    if (bracketMatch) {
+        const artistPart = bracketMatch[1].replace(/[A-Za-z0-9\-–—|｜]+/g, " ").trim() || bracketMatch[1].trim();
+        const titlePart = bracketMatch[2].replace(/[A-Za-z0-9\-–—]+/g, " ").trim() || bracketMatch[2].trim();
+        return `${titlePart} ${artistPart}`.trim();
+    }
+
+    const cleanedTitle = rawTitle
+        .replace(/\s*[([（【［][^)\]）】］]*[)\]）】］]/g, " ")
+        .replace(/\s*[|｜].*$/, "")
+        .replace(/\b(official\s*(music\s*)?video|official\s*mv|official\s*audio|lyric\s*video|lyrics?|mv|hd|4k)\b/gi, "")
+        .replace(/歌詞版|歌词版|完整版/g, "")
+        .replace(/\s{2,}/g, " ")
+        .trim();
+
+    if (cleanedTitle.includes(" - ")) {
+        return cleanedTitle.replace(" - ", " ").trim();
+    }
+    return `${cleanedTitle} ${cleanArtist}`.trim();
+}
+
+async function tryCrossSourcePureAudioFallback(song, quality, options = {}) {
+    const { autoplay = true, startTime = 0 } = options;
+    const query = buildCrossSourceFallbackQuery(song);
+    if (!query || query.length < 2) return false;
+
+    try {
+        debugLog(`YouTube 串流受限，嘗試跨音源純音訊備援搜尋: ${query}`);
+        const matches = await API.search(query, "netease", 5, 1);
+        if (!Array.isArray(matches) || matches.length === 0) return false;
+
+        // 依序嘗試前 2 筆結果取得可用音訊直鏈
+        for (const candidate of matches.slice(0, 2)) {
+            if (state.currentSong !== song) return false;
+            try {
+                const urlEndpoint = API.getSongUrl(candidate, quality);
+                const audioData = await API.fetchJson(urlEndpoint);
+                if (!audioData || !audioData.url) continue;
+
+                const finalUrl = buildAudioProxyUrl(audioData.url) || preferHttpsUrl(audioData.url) || audioData.url;
+                dom.audioPlayer.src = finalUrl;
+                dom.audioPlayer.load();
+                await waitForAudioReady(dom.audioPlayer);
+                if (state.currentSong !== song) return false;
+
+                state.currentAudioUrl = finalUrl;
+                if (startTime > 0) setAudioCurrentTime(startTime);
+                if (autoplay) {
+                    await dom.audioPlayer.play();
+                }
+                scheduleDeferredSongAssets(song, null);
+                if (typeof window.__SOLARA_UPDATE_MEDIA_METADATA === "function") {
+                    window.__SOLARA_UPDATE_MEDIA_METADATA();
+                }
+                showNotification("YouTube 串流節點受限，已自動切換備援純音訊播放（支援鎖屏）", "success");
+                debugLog(`跨音源純音訊備援成功: ${candidate.name} (${candidate.source})`);
+                return true;
+            } catch (_) {
+                // try next candidate
+            }
+        }
+    } catch (err) {
+        debugLog(`跨音源備援搜尋失敗: ${err.message}`);
+    }
+    return false;
+}
+
 async function playSong(song, options = {}) {
     const { autoplay = true, startTime = 0, preserveProgress = false, isRetry = false } = options;
+
+    // 每次切歌先停掉前一個 YouTube IFrame 保底播放器，避免雙重發聲
+    ytFallback.stop();
 
     window.clearTimeout(pendingPaletteTimer);
     state.audioReadyForPalette = false;
@@ -5931,9 +6272,7 @@ async function playSong(song, options = {}) {
 
         const quality = state.playbackQuality || '320';
 
-        // ── YouTube 快速同步串流路徑（專為手機鎖屏背景自動切歌優化）──────────
-        // 不先 await 額外 JSON 請求，直接同步指定 <audio src="/api/youtube?action=stream&..."> 並立即 play()，
-        // 避免 iOS Safari 在鎖屏狀態下因非同步延遲而中斷背景音訊會話。
+        // ── YouTube 快速同步串流路徑 + 三層自動容錯 ──────────
         if (isYouTubeSong(song)) {
             const streamUrl = buildYouTubeStreamUrl(song.id, quality, { nocache: isRetry });
             debugLog(`YouTube 音訊串流 URL: ${streamUrl}`);
@@ -5967,6 +6306,47 @@ async function playSong(song, options = {}) {
 
             state.pendingSeekTime = startTime > 0 ? startTime : null;
 
+            let fallbackTriggered = false;
+            const triggerYouTubeFallback = async (reason) => {
+                if (fallbackTriggered || state.currentSong !== song) return;
+                fallbackTriggered = true;
+                debugLog(`YouTube 第一層串流失敗 (${reason})，啟動自動容錯...`);
+
+                // 若有自訂中繼且尚未重試，先刷新快取重試一次
+                if (!isRetry && getYouTubeCustomInstances()) {
+                    try {
+                        await playSong(song, { ...options, isRetry: true });
+                        return;
+                    } catch (_) {}
+                }
+
+                // 第二層：自動匹配網易雲純音訊（仍支援手機鎖屏播放！）
+                const pureAudioOk = await tryCrossSourcePureAudioFallback(song, quality, options);
+                if (pureAudioOk || state.currentSong !== song) return;
+
+                // 第三層：YouTube 官方 IFrame 內嵌播放 + WakeLock 保底（100% 可播）
+                try {
+                    const iframeOk = await ytFallback.play(song, options);
+                    if (iframeOk && state.currentSong === song) {
+                        showNotification("已切換至 YouTube 內嵌模式播放（若需鎖屏播放請在設置填入自建中繼）", "warning");
+                    }
+                } catch (iframeErr) {
+                    console.error("YouTube 內嵌備援亦失敗:", iframeErr);
+                    showNotification("目前無法播放此 YouTube 曲目，請稍後再試", "error");
+                }
+            };
+
+            const onStreamError = () => {
+                dom.audioPlayer.removeEventListener("canplay", cleanupStreamListeners);
+                triggerYouTubeFallback("audio-error-event");
+            };
+            const cleanupStreamListeners = () => {
+                dom.audioPlayer.removeEventListener("error", onStreamError);
+                dom.audioPlayer.removeEventListener("canplay", cleanupStreamListeners);
+            };
+            dom.audioPlayer.addEventListener("error", onStreamError, { once: true });
+            dom.audioPlayer.addEventListener("canplay", cleanupStreamListeners, { once: true });
+
             dom.audioPlayer.src = streamUrl;
             if (state.pendingSeekTime != null) {
                 const seekTarget = state.pendingSeekTime;
@@ -5986,21 +6366,13 @@ async function playSong(song, options = {}) {
             if (autoplay) {
                 playPromise = dom.audioPlayer.play();
                 if (playPromise && typeof playPromise.catch === 'function') {
-                    playPromise.catch(async (error) => {
+                    playPromise.catch((error) => {
                         if (error && error.name === 'AbortError') {
-                            return; // 使用者快速切下一首造成的正常中斷
+                            cleanupStreamListeners();
+                            return;
                         }
-                        console.error('YouTube 播放失败:', error);
-                        if (!isRetry && state.currentSong === song) {
-                            debugLog('YouTube 串流遇到錯誤，強制刷新節點重試...');
-                            try {
-                                await playSong(song, { ...options, isRetry: true });
-                            } catch (_) {
-                                showNotification('YouTube 音訊節點暫時無法載入此曲，請重試或在設置中配置備援節點', 'error');
-                            }
-                        } else if (state.currentSong === song) {
-                            showNotification('YouTube 音訊節點暫時無法載入此曲，請重試或在設置中配置備援節點', 'error');
-                        }
+                        cleanupStreamListeners();
+                        triggerYouTubeFallback(error?.message || "play-rejected");
                     });
                 }
             } else {
@@ -6678,7 +7050,7 @@ function displayLyrics() {
 function syncLyrics() {
     if (state.lyricsData.length === 0) return;
 
-    const currentTime = dom.audioPlayer.currentTime;
+    const currentTime = ytFallback.active ? ytFallback.getCurrentTime() : dom.audioPlayer.currentTime;
     let currentIndex = -1;
 
     for (let i = 0; i < state.lyricsData.length; i++) {

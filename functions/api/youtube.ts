@@ -22,6 +22,7 @@
 type Env = {
   YOUTUBE_API_KEY?: string;
   YT_INSTANCES?: string;
+  YT_COOKIE?: string;
 };
 
 interface SongItem {
@@ -57,8 +58,8 @@ const PLAYLIST_URL_RE = /[?&]list=([\w-]+)/i;
 const PLAYLIST_MAX = 500;
 const STREAM_CACHE_TTL_MS = 20 * 60 * 1000;
 const INVIDIOUS_LIST_TTL_MS = 30 * 60 * 1000;
-const FETCH_TIMEOUT_MS = 5500;
-const STREAM_FETCH_TIMEOUT_MS = 9000;
+const FETCH_TIMEOUT_MS = 3500;
+const STREAM_FETCH_TIMEOUT_MS = 7000;
 
 const DEFAULT_PIPED_INSTANCES = [
   "https://api.piped.private.coffee",
@@ -808,24 +809,30 @@ const INNERTUBE_CLIENTS = [
 async function resolveFromInnerTube(
   videoId: string,
   targetKbps: number,
-  preferMp4Only: boolean
+  preferMp4Only: boolean,
+  ytCookie = ""
 ): Promise<StreamCandidate[]> {
   const found: StreamCandidate[] = [];
 
   for (const client of INNERTUBE_CLIENTS) {
     try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        "User-Agent": client.userAgent,
+        Origin: "https://www.youtube.com",
+      };
+      if (ytCookie) {
+        headers["Cookie"] = ytCookie;
+      }
+
       const res = await fetchWithTimeout(
         "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
         {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "User-Agent": client.userAgent,
-            Origin: "https://www.youtube.com",
-          },
+          headers,
           body: JSON.stringify(client.body(videoId)),
         },
-        5000
+        3500
       );
       if (!res.ok) continue;
       const data: any = await res.json();
@@ -1168,35 +1175,91 @@ async function resolveAndStream(
     if (res) return res;
   }
 
-  // Layer 2: YouTube InnerTube Direct
-  const innerTubeCandidates = await resolveFromInnerTube(videoId, targetKbps, preferMp4Only);
+  // Layer 2: YouTube InnerTube Direct (with optional YT_COOKIE)
+  const ytCookie = (env.YT_COOKIE || "").trim();
+  const innerTubeCandidates = await resolveFromInnerTube(videoId, targetKbps, preferMp4Only, ytCookie);
   const innerRes = await tryCandidates(innerTubeCandidates);
   if (innerRes) return innerRes;
 
-  // Layer 3: Public Piped API Instances
-  for (const pipedBase of DEFAULT_PIPED_INSTANCES) {
-    const pipedCandidates = await resolveFromPipedInstance(pipedBase, videoId, targetKbps, preferMp4Only);
-    if (pipedCandidates.length === 0) continue;
-    const res = await tryCandidates(pipedCandidates);
-    if (res) return res;
+  // Layer 3 & 4: Parallel Race across top Piped + Invidious instances (fast fail within ~3.5s instead of 40s!)
+  const invidiousList = await getDynamicInvidiousInstances();
+  const raceTasks: Array<Promise<StreamCandidate[]>> = [
+    ...DEFAULT_PIPED_INSTANCES.slice(0, 4).map((base) =>
+      resolveFromPipedInstance(base, videoId, targetKbps, preferMp4Only)
+    ),
+    ...invidiousList.slice(0, 3).map((base) =>
+      resolveFromInvidiousInstance(base, videoId, targetKbps, preferMp4Only)
+    ),
+  ];
+
+  const settled = await Promise.allSettled(raceTasks);
+  const pooledCandidates: StreamCandidate[] = [];
+  for (const item of settled) {
+    if (item.status === "fulfilled" && item.value.length > 0) {
+      pooledCandidates.push(...item.value);
+    }
   }
 
-  // Layer 4: Public Invidious API Instances (with dynamic healthy instance discovery)
-  const invidiousList = await getDynamicInvidiousInstances();
-  for (const invBase of invidiousList) {
-    const invCandidates = await resolveFromInvidiousInstance(invBase, videoId, targetKbps, preferMp4Only);
-    if (invCandidates.length === 0) continue;
-    const res = await tryCandidates(invCandidates);
+  if (pooledCandidates.length > 0) {
+    const ranked = rankCandidates(pooledCandidates, targetKbps, preferMp4Only);
+    const res = await tryCandidates(ranked);
     if (res) return res;
   }
 
   return jsonResponse(
     {
-      error: "目前所有 YouTube 音訊節點皆無法取得此曲目串流，請稍後重試或在「設置」中配置自訂備援節點。",
+      code: "YT_STREAM_BLOCKED",
+      error: "目前所有 YouTube 音訊節點皆受限，建議設定自建音訊中繼節點或由前端自動切換備援播放。",
       id: videoId,
     },
     502
   );
+}
+
+async function handleDiagnose(request: Request, url: URL, env: Env): Promise<Response> {
+  const videoId = (url.searchParams.get("id") || "dQw4w9WgXcQ").trim();
+  const customInstances = parseCustomInstances(
+    request.headers.get("X-YouTube-Instances") || url.searchParams.get("instances") || env.YT_INSTANCES
+  );
+  const ytCookie = (env.YT_COOKIE || "").trim();
+
+  const innerTubeResults = await Promise.all(
+    INNERTUBE_CLIENTS.map(async (client) => {
+      try {
+        const headers: Record<string, string> = {
+          "Content-Type": "application/json",
+          "User-Agent": client.userAgent,
+          Origin: "https://www.youtube.com",
+        };
+        if (ytCookie) headers["Cookie"] = ytCookie;
+        const r = await fetchWithTimeout(
+          "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+          { method: "POST", headers, body: JSON.stringify(client.body(videoId)) },
+          3500
+        );
+        const data: any = await r.json().catch(() => ({}));
+        const audioCount = (data?.streamingData?.adaptiveFormats || []).filter(
+          (f: any) => f?.url && typeof f?.mimeType === "string" && f.mimeType.startsWith("audio/")
+        ).length;
+        return {
+          client: client.name,
+          http: r.status,
+          playability: data?.playabilityStatus?.status || "UNKNOWN",
+          reason: data?.playabilityStatus?.reason || "",
+          audioCount,
+        };
+      } catch (e: any) {
+        return { client: client.name, error: e?.message || "timeout" };
+      }
+    })
+  );
+
+  return jsonResponse({
+    videoId,
+    hasCookie: Boolean(ytCookie),
+    customInstancesCount: customInstances.length,
+    innerTube: innerTubeResults,
+  });
 }
 
 /* ============================================================================
@@ -1399,6 +1462,8 @@ export async function onRequest({
       return resolveAndStream(request, url, env, true);
     case "lyrics":
       return handleLyrics(url);
+    case "diagnose":
+      return handleDiagnose(request, url, env);
     case "pic": {
       const id = (url.searchParams.get("id") || "").trim();
       if (!VIDEO_ID_RE.test(id)) return jsonResponse({ error: "Invalid video id" }, 400);
